@@ -1,0 +1,880 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:http/http.dart' as http;
+import 'package:latlong2/latlong.dart';
+
+typedef Json = Map<String, dynamic>;
+
+const events = [
+  (
+    'Morigaon flood selection',
+    'Goalpara, Assam',
+    'flood',
+    [92.26051425860841, 26.227233755960036, 92.3759964255913, 26.309944217105222],
+    ['2024-05-15', '2024-06-05', '2024-07-05', '2024-08-15'],
+  ),
+  (
+    'Palisades wildfire - west',
+    'Pacific Palisades, California, USA',
+    'wildfire',
+    [-118.55362550149366, 34.04153699138636, -118.53708409829564, 34.05502801251589],
+    ['2024-11-20', '2025-01-06', '2025-01-08', '2025-02-10'],
+  ),
+  (
+    'Palisades wildfire - north',
+    'Pacific Palisades, California, USA',
+    'wildfire',
+    [-118.55798323386173, 34.05564057119231, -118.54429053481509, 34.062751024845326],
+    ['2024-11-20', '2025-01-06', '2025-01-08', '2025-02-10'],
+  ),
+  (
+    'Goalpara flood',
+    'Goalpara, Assam',
+    'flood',
+    [
+      90.61301910575013,
+      26.167964487031814,
+      90.62640869315247,
+      26.18367825775387,
+    ],
+    ['2024-05-15', '2024-06-05', '2024-07-05', '2024-08-15'],
+  ),
+  (
+    'Wayanad landslides',
+    'Chooralmala and Mundakkai, Kerala',
+    'landslide',
+    [76.129, 11.464, 76.165, 11.508],
+    ['2024-06-15', '2024-07-29', '2024-07-31', '2024-09-05'],
+  ),
+  (
+    'Valencia floods',
+    'Paiporta, Valencia, Spain',
+    'flood',
+    [-0.426, 39.411, -0.401, 39.436],
+    ['2024-10-01', '2024-10-28', '2024-10-30', '2024-12-10'],
+  ),
+  (
+    'Palisades wildfire',
+    'Pacific Palisades, California, USA',
+    'wildfire',
+    [-118.536, 34.041, -118.520, 34.054],
+    ['2024-11-20', '2025-01-06', '2025-01-08', '2025-02-10'],
+  ),
+  (
+    'Lahaina wildfire',
+    'Historic Lahaina, Maui, Hawaiʻi, USA',
+    'wildfire',
+    [-156.684, 20.863, -156.666, 20.880],
+    ['2023-07-15', '2023-08-07', '2023-08-09', '2023-09-03'],
+  ),
+];
+const stages = [
+  'Check setup',
+  'Discover local imagery',
+  'Acquire satellite imagery',
+  'Align and validate rasters',
+  'Run AI inference',
+  'Load roads and facilities',
+  'Calculate severity',
+  'Publish layers',
+];
+const layerNames = {
+  'damage': 'AI damage',
+  'severity': 'Severity',
+  'debris': 'Estimated debris',
+  'road': 'Roads',
+  'facility': 'Facilities',
+};
+
+class Administrator extends StatefulWidget {
+  const Administrator({super.key, required this.api});
+  final String api;
+
+  @override
+  State<Administrator> createState() => _AdministratorState();
+}
+
+class _AdministratorState extends State<Administrator> {
+  final map = MapController();
+  final detailsScroll = ScrollController();
+  final form = GlobalKey<FormState>();
+  final dates = List.generate(4, (_) => TextEditingController());
+  final layers = <String>{'damage', 'severity', 'debris', 'facility'};
+  int eventIndex = 0;
+  List<double> bounds = [...events.first.$4];
+  LatLng? corner;
+  bool picking = false;
+  bool satellite = true;
+  bool running = false;
+  bool viewingSaved = false;
+  bool ready = false;
+  String? problem;
+  Json? status;
+  Json? result;
+  Json? selection;
+  String? runId;
+  Timer? pollTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    loadDates();
+  }
+
+  void loadDates() {
+    for (var i = 0; i < dates.length; i++) {
+      dates[i].text = events[eventIndex].$5[i];
+    }
+  }
+
+  @override
+  void dispose() {
+    pollTimer?.cancel();
+    for (final field in dates) {
+      field.dispose();
+    }
+    detailsScroll.dispose();
+    map.dispose();
+    super.dispose();
+  }
+
+  LatLng point(dynamic value) =>
+      LatLng((value[1] as num).toDouble(), (value[0] as num).toDouble());
+  List<LatLng> points(dynamic value) => (value as List).map(point).toList();
+  LatLng get midpoint =>
+      LatLng((bounds[1] + bounds[3]) / 2, (bounds[0] + bounds[2]) / 2);
+  List<LatLng> get corners => [
+    LatLng(bounds[1], bounds[0]),
+    LatLng(bounds[3], bounds[0]),
+    LatLng(bounds[3], bounds[2]),
+    LatLng(bounds[1], bounds[2]),
+  ];
+
+  void fit() {
+    if (ready) {
+      map.fitCamera(
+        CameraFit.bounds(
+          bounds: LatLngBounds(corners.first, corners[2]),
+          padding: const EdgeInsets.all(34),
+        ),
+      );
+    }
+  }
+
+  void chooseEvent(int index) {
+    setState(() {
+      eventIndex = index;
+      bounds = [...events[index].$4];
+      loadDates();
+      picking = false;
+      corner = null;
+      status = null;
+      problem = null;
+      result = null;
+      selection = null;
+      runId = null;
+    });
+    fit();
+  }
+
+  void tapMap(LatLng p) {
+    if (!picking || running) return;
+    if (corner == null) {
+      setState(() => corner = p);
+      return;
+    }
+    final a = corner!;
+    if ((a.latitude - p.latitude).abs() < .0001 ||
+        (a.longitude - p.longitude).abs() < .0001)
+      return;
+    setState(() {
+      bounds = [
+        math.min(a.longitude, p.longitude),
+        math.min(a.latitude, p.latitude),
+        math.max(a.longitude, p.longitude),
+        math.max(a.latitude, p.latitude),
+      ];
+      picking = false;
+      corner = null;
+      result = null;
+      selection = null;
+      status = null;
+      runId = null;
+    });
+    fit();
+  }
+
+  Future<Json> request(String path, {Json? data}) async {
+    final uri = Uri.parse('${widget.api}$path');
+    final response =
+        await (data == null
+                ? http.get(uri)
+                : http.post(
+                    uri,
+                    headers: {'Content-Type': 'application/json'},
+                    body: jsonEncode(data),
+                  ))
+            .timeout(const Duration(seconds: 25));
+    final decoded = jsonDecode(response.body) as Json;
+    if (response.statusCode >= 400) {
+      throw Exception(decoded['error'] ?? 'HTTP ${response.statusCode}');
+    }
+    return decoded;
+  }
+
+  Future<void> start({bool savedOnly = false}) async {
+    if (running || !form.currentState!.validate()) return;
+    pollTimer?.cancel();
+    setState(() {
+      running = true;
+      problem = null;
+      result = null;
+      selection = null;
+      runId = null;
+      status = {
+        'step': 0,
+        'state': 'running',
+        'message': 'Submitting assessment...',
+      };
+    });
+    try {
+      final run = await request(
+        '/admin/assessments',
+        data: {
+          'location': events[eventIndex].$2,
+          'type': events[eventIndex].$3,
+          'bounds': bounds,
+          if (savedOnly) 'saved_only': true,
+          'before': [dates[0].text, dates[1].text],
+          'after': [dates[2].text, dates[3].text],
+        },
+      );
+      if (!mounted) return;
+      runId = run['id'] as String;
+      viewingSaved = run['saved'] == true;
+      await refreshRun();
+    } catch (error) {
+      if (mounted)
+        setState(() {
+          problem = savedOnly
+              ? 'Could not open saved result. $error'
+              : 'Could not start assessment. $error';
+          running = false;
+          status = null;
+        });
+    }
+  }
+
+  Future<void> refreshRun() async {
+    final id = runId;
+    if (id == null) return;
+    try {
+      final next = await request('/admin/assessments/$id');
+      if (!mounted || id != runId) return;
+      setState(() {
+        status = next;
+        problem = null;
+      });
+      if (next['state'] == 'running') {
+        pollTimer = Timer(const Duration(seconds: 2), refreshRun);
+        return;
+      }
+      if (next['state'] == 'complete' || (next['step'] as int) >= 5) {
+        try {
+          final output = await request('/admin/assessments/$id/map');
+          if (mounted && id == runId) setState(() => result = output);
+        } catch (error) {
+          if (mounted && id == runId && next['state'] == 'complete') {
+            setState(() => problem = 'Unable to load the result map. $error');
+          }
+        }
+      }
+      if (mounted && id == runId) setState(() => running = false);
+    } catch (_) {
+      if (!mounted || id != runId) return;
+      setState(
+        () =>
+            problem = 'Backend connection lost. Retrying assessment status...',
+      );
+      pollTimer = Timer(const Duration(seconds: 4), refreshRun);
+    }
+  }
+
+  Color color(Json properties) {
+    return switch (properties['kind']) {
+      'severity' => switch ('${properties['severity_zone']}'.toUpperCase()) {
+        'CRITICAL' => const Color(0xffb91c46),
+        'HIGH' => const Color(0xffed5834),
+        'MEDIUM' || 'MODERATE' => Colors.amber.shade800,
+        'LOW' => const Color(0xff779b19),
+        _ => const Color(0xff14958a),
+      },
+      'damage' =>
+        properties['damage_class'] == 'intact'
+            ? Colors.teal
+            : const Color(0xffef355e),
+      'debris' => const Color(0xfff77912),
+      'facility' => const Color(0xff684ce7),
+      'road' when properties['is_blocked'] == true => Colors.red.shade900,
+      _ => Colors.blueGrey,
+    };
+  }
+
+  bool containsPoint(List<LatLng> ring, LatLng point) {
+    var inside = false;
+    for (
+      var i = 0, previous = ring.length - 1;
+      i < ring.length;
+      previous = i++
+    ) {
+      final a = ring[previous], b = ring[i];
+      if ((a.latitude > point.latitude) == (b.latitude > point.latitude))
+        continue;
+      final crossing =
+          a.longitude +
+          (b.longitude - a.longitude) *
+              (point.latitude - a.latitude) /
+              (b.latitude - a.latitude);
+      if (point.longitude < crossing) inside = !inside;
+    }
+    return inside;
+  }
+
+  void selectFeature(Json? properties) {
+    setState(() => selection = properties);
+    if (properties == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !detailsScroll.hasClients) return;
+      detailsScroll.animateTo(
+        detailsScroll.position.maxScrollExtent,
+        duration: const Duration(milliseconds: 300),
+        curve: Curves.easeOutCubic,
+      );
+    });
+  }
+
+  void inspectPoint(LatLng position, List<Polygon<Json>> polygons) {
+    final matches = polygons.reversed.where(
+      (polygon) =>
+          polygon.hitValue != null &&
+          containsPoint(polygon.points, position) &&
+          !(polygon.holePointsList ?? []).any(
+            (ring) => containsPoint(ring, position),
+          ),
+    );
+    final selected = matches.firstOrNull?.hitValue;
+    final cell = matches
+        .where((polygon) => polygon.hitValue?['kind'] == 'severity')
+        .firstOrNull
+        ?.hitValue;
+    selectFeature(
+      selected == null ? null : {...selected, if (cell != null) 'cell': cell},
+    );
+  }
+
+  String facilityName(Json properties) {
+    final name = properties['name'];
+    if (name is String && name.trim().isNotEmpty) return name;
+    if (properties['power'] == 'substation') return 'Electrical substation';
+    return 'Mapped facility';
+  }
+
+  Widget featureDetails(Json properties) {
+    final kind = properties['kind'];
+    final cell = properties['cell'] as Json?;
+    final details = cell ?? properties;
+    final title = kind == 'facility'
+        ? facilityName(properties)
+        : kind == 'severity'
+        ? '${properties['severity_zone']} severity'
+        : layerNames[kind] ?? 'Map feature';
+    return Card(
+      color: const Color(0xffeef0ff),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(title, style: Theme.of(context).textTheme.titleMedium),
+            if (kind == 'facility') const Text('OpenStreetMap facility record'),
+            if (properties['damage_class'] != null)
+              Text('Model prediction • ${properties['damage_class']}'),
+            if (properties['scatter_radius_m'] case final num radius)
+              Text('Estimated debris radius • ${radius.round()} m'),
+            if (details['severity_score'] != null) ...[
+              Text('Zone score • ${details['severity_score']}'),
+              Text(
+                'Road access • ${details['isolation_status'] ?? 'Unavailable'}',
+              ),
+              Text(
+                'Predicted buildings in cell • ${details['total_buildings'] ?? 0}',
+              ),
+              for (final reason in details['escalation_reasons'] as List? ?? [])
+                Text('$reason'),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget mapPanel() {
+    final polygons = <Polygon<Json>>[
+      Polygon(
+        points: corners,
+        color: Colors.transparent,
+        borderStrokeWidth: 2,
+        borderColor: Colors.indigo,
+      ),
+    ];
+    final halos = <Polygon<Json>>[];
+    final lines = <Polyline>[];
+    final markers = <Marker>[];
+    final features = (result?['features'] as List? ?? []).cast<Json>();
+    for (final kind in ['severity', 'debris', 'damage', 'road', 'facility']) {
+      if (!layers.contains(kind)) continue;
+      for (final feature in features) {
+        final properties = feature['properties'] as Json;
+        if (properties['kind'] != kind) continue;
+        final geometry = feature['geometry'] as Json?;
+        if (geometry == null) continue;
+        final coordinates = geometry['coordinates'];
+        final ink = color(properties);
+        switch (geometry['type']) {
+          case 'Polygon':
+          case 'MultiPolygon':
+            final parts = geometry['type'] == 'Polygon'
+                ? [coordinates]
+                : coordinates as List;
+            for (final part in parts) {
+              final rings = part as List;
+              if (rings.isEmpty) continue;
+              final outline = points(rings.first);
+              final holes = rings.skip(1).map(points).toList();
+              final emphasized =
+                  kind == 'debris' ||
+                  (kind == 'damage' && properties['damage_class'] != 'intact');
+              if (emphasized) {
+                halos.add(
+                  Polygon<Json>(
+                    points: outline,
+                    holePointsList: holes,
+                    color: Colors.transparent,
+                    borderColor: ink.withValues(alpha: .25),
+                    borderStrokeWidth: 9,
+                  ),
+                );
+              }
+              final selectedCell = selection?['cell'] as Json?;
+              final active =
+                  kind == 'severity' &&
+                  selectedCell != null &&
+                  selectedCell['grid_cell_id'] == properties['grid_cell_id'];
+              polygons.add(
+                Polygon<Json>(
+                  points: outline,
+                  holePointsList: holes,
+                  hitValue: properties,
+                  borderStrokeWidth: active
+                      ? 3
+                      : emphasized
+                      ? 2
+                      : 1,
+                  borderColor: active ? const Color(0xff201a55) : ink,
+                  color: ink.withValues(
+                    alpha: kind == 'damage'
+                        ? .82
+                        : active
+                        ? .35
+                        : .16,
+                  ),
+                ),
+              );
+            }
+          case 'LineString':
+          case 'MultiLineString':
+            final parts = geometry['type'] == 'LineString'
+                ? [coordinates]
+                : coordinates as List;
+            for (final line in parts) {
+              lines.add(
+                Polyline(points: points(line), color: ink, strokeWidth: 2),
+              );
+            }
+          case 'Point':
+          case 'MultiPoint':
+            final parts = geometry['type'] == 'Point'
+                ? [coordinates]
+                : coordinates as List;
+            for (final location in parts) {
+              markers.add(
+                Marker(
+                  point: point(location),
+                  child: IconButton(
+                    tooltip: facilityName(properties),
+                    icon: Icon(Icons.place, color: ink),
+                    onPressed: () => selectFeature(properties),
+                  ),
+                ),
+              );
+            }
+        }
+      }
+    }
+    return Stack(
+      children: [
+        FlutterMap(
+          mapController: map,
+          options: MapOptions(
+            initialCenter: midpoint,
+            initialZoom: 13,
+            onMapReady: () {
+              ready = true;
+              fit();
+            },
+            onTap: (_, p) {
+              if (picking) {
+                tapMap(p);
+              } else {
+                inspectPoint(p, polygons);
+              }
+            },
+          ),
+          children: [
+            TileLayer(
+              key: ValueKey(satellite),
+              urlTemplate: satellite
+                  ? 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'
+                  : 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+              userAgentPackageName: 'edu.disaster.response_demo',
+            ),
+            IgnorePointer(
+              child: PolygonLayer<Json>(polygons: [...halos, ...polygons]),
+            ),
+            PolylineLayer(polylines: lines),
+            MarkerLayer(
+              markers: [
+                ...markers,
+                if (corner != null)
+                  Marker(
+                    point: corner!,
+                    child: const Icon(Icons.place, color: Colors.indigo),
+                  ),
+              ],
+            ),
+          ],
+        ),
+        Positioned(
+          top: 12,
+          left: 12,
+          child: Chip(
+            label: Text(
+              picking
+                  ? (corner == null
+                        ? 'Tap the first corner'
+                        : 'Tap the opposite corner')
+                  : result == null
+                  ? 'Selected assessment area'
+                  : viewingSaved
+                  ? 'Saved assessment result'
+                  : 'Assessment result',
+            ),
+          ),
+        ),
+        if (result != null)
+          Positioned(
+            left: 12,
+            bottom: 32,
+            child: Card(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 8,
+                ),
+                child: Text(
+                  layers.contains('severity')
+                      ? 'Severity • tap a cell for details'
+                      : 'Assessment layers',
+                ),
+              ),
+            ),
+          ),
+        Positioned(
+          left: 8,
+          bottom: 8,
+          right: 8,
+          child: ColoredBox(
+            color: Colors.white,
+            child: Text(
+              satellite
+                  ? 'Basemap imagery: Esri, Maxar, Earthstar Geographics, GIS User Community'
+                  : '© OpenStreetMap contributors',
+              style: const TextStyle(fontSize: 11),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget dateField(int index, String label) => TextFormField(
+    controller: dates[index],
+    enabled: !running,
+    decoration: InputDecoration(
+      labelText: label,
+      hintText: 'YYYY-MM-DD',
+      suffixIcon: IconButton(
+        icon: const Icon(Icons.calendar_today, size: 18),
+        onPressed: running
+            ? null
+            : () async {
+                final today = DateTime.now();
+                final parsed = DateTime.tryParse(dates[index].text);
+                final first = DateTime(2015);
+                final initial =
+                    parsed != null &&
+                        !parsed.isBefore(first) &&
+                        !parsed.isAfter(today)
+                    ? parsed
+                    : today;
+                final date = await showDatePicker(
+                  context: context,
+                  initialDate: initial,
+                  firstDate: DateTime(2015),
+                  lastDate: today,
+                );
+                if (mounted && date != null)
+                  dates[index].text = date.toIso8601String().split('T').first;
+              },
+      ),
+    ),
+    validator: (value) {
+      final text = value ?? '';
+      final date = DateTime.tryParse(text);
+      return date != null && date.toIso8601String().split('T').first == text
+          ? null
+          : 'Use YYYY-MM-DD';
+    },
+  );
+
+  Widget sidebar() => Form(
+    key: form,
+    child: ListView(
+      controller: detailsScroll,
+      padding: const EdgeInsets.all(20),
+      children: [
+        Text(
+          'Assess a past disaster',
+          style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+            fontFamily: 'Georgia',
+            fontWeight: FontWeight.w700,
+            color: const Color(0xff201a55),
+          ),
+        ),
+        const SizedBox(height: 12),
+        DropdownButtonFormField<int>(
+          initialValue: eventIndex,
+          isExpanded: true,
+          items: [
+            for (var i = 0; i < events.length; i++)
+              DropdownMenuItem(value: i, child: Text(events[i].$1)),
+          ],
+          onChanged: running
+              ? null
+              : (i) {
+                  if (i != null) chooseEvent(i);
+                },
+          decoration: const InputDecoration(labelText: 'Past disaster'),
+        ),
+        Text(events[eventIndex].$2),
+        const SizedBox(height: 12),
+        const Text(
+          'Analysis area',
+          style: TextStyle(fontWeight: FontWeight.bold),
+        ),
+        const Text(
+          'The outlined area determines which imagery is fetched and where damage is assessed.',
+        ),
+        Wrap(
+          spacing: 8,
+          children: [
+            OutlinedButton.icon(
+              icon: const Icon(Icons.crop_free),
+              onPressed: running
+                  ? null
+                  : () => setState(() {
+                      picking = !picking;
+                      corner = null;
+                    }),
+              label: Text(
+                picking ? 'Cancel selection' : 'Select region on map',
+              ),
+            ),
+            TextButton(
+              onPressed: running ? null : () => chooseEvent(eventIndex),
+              child: const Text('Reset preset'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        const Text(
+          'Before and after imagery',
+          style: TextStyle(fontWeight: FontWeight.bold),
+        ),
+        Text(
+          eventIndex == 0
+              ? 'Verified Goalpara dates and area. Reset preset restores this setup.'
+              : 'Suggested windows. Imagery still needs to pass coverage and cloud checks.',
+        ),
+        const SizedBox(height: 8),
+        dateField(0, 'Before start'),
+        dateField(1, 'Before end'),
+        dateField(2, 'After start'),
+        dateField(3, 'After end'),
+        const SizedBox(height: 16),
+        FilledButton.icon(
+          onPressed: running || picking ? null : () => start(),
+          icon: const Icon(Icons.play_arrow),
+          label: const Text('Run assessment'),
+        ),
+        OutlinedButton.icon(
+          onPressed: running || picking ? null : () => start(savedOnly: true),
+          icon: const Icon(Icons.folder_open),
+          label: const Text('Open saved result'),
+        ),
+        if (status != null) ...[
+          const SizedBox(height: 12),
+          if (running) const LinearProgressIndicator(),
+          const SizedBox(height: 8),
+          Text(
+            stages[(status!['step'] as int).clamp(0, stages.length - 1)],
+            style: const TextStyle(fontWeight: FontWeight.bold),
+          ),
+          Text(
+            '${status!['message']}',
+            style: TextStyle(
+              color: status!['state'] == 'failed' ? Colors.red.shade800 : null,
+            ),
+          ),
+          if (status!['state'] == 'failed' && runId != null)
+            SelectableText('Run ID $runId'),
+        ],
+        if (problem != null)
+          Text(problem!, style: TextStyle(color: Colors.red.shade800)),
+        if (result != null) ...[
+          const Divider(height: 28),
+          Text('Result layers', style: Theme.of(context).textTheme.titleMedium),
+          Wrap(
+            spacing: 6,
+            children: [
+              for (final item in layerNames.entries.where(
+                (entry) => (result!['features'] as List).any(
+                  (feature) => feature['properties']['kind'] == entry.key,
+                ),
+              ))
+                FilterChip(
+                  label: Text(item.value),
+                  selected: layers.contains(item.key),
+                  onSelected: (value) => setState(() {
+                    if (value) {
+                      layers.add(item.key);
+                    } else {
+                      layers.remove(item.key);
+                    }
+                    selection = null;
+                  }),
+                ),
+            ],
+          ),
+          if ((result!['summary'] as Json?)?.isEmpty ?? true)
+            const Text(
+              'Damage predictions are available. Severity is unavailable for this result.',
+            ),
+          for (final note in result!['notes'] as List? ?? []) Text('$note'),
+          if (result!['summary'] case final Json summary
+              when summary.isNotEmpty) ...[
+            const SizedBox(height: 14),
+            Text(
+              'Severity breakdown',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final (label, key) in [
+                  ('Critical', 'critical_severity_zones'),
+                  ('High', 'high_severity_zones'),
+                  ('Medium', 'moderate_severity_zones'),
+                  ('Low', 'low_severity_zones'),
+                  ('Minimal', 'minimal_severity_zones'),
+                ])
+                  Chip(
+                    avatar: Icon(
+                      Icons.circle,
+                      size: 12,
+                      color: color({
+                        'kind': 'severity',
+                        'severity_zone': label,
+                      }),
+                    ),
+                    label: Text('$label ${summary[key] ?? 0}'),
+                  ),
+              ],
+            ),
+            if (summary['blocked_road_segments'] != null)
+              Text(
+                'Modelled road restrictions • ${summary['blocked_road_segments']} links',
+              ),
+          ],
+          if (selection case final Json properties) featureDetails(properties),
+        ],
+      ],
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) => Theme(
+    data: ThemeData(
+      colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xff5141c7)),
+      useMaterial3: true,
+    ),
+    child: Scaffold(
+      appBar: AppBar(
+        title: const Text('Disaster Assessment Studio'),
+        actions: [
+          TextButton.icon(
+            onPressed: () => setState(() => satellite = !satellite),
+            style: TextButton.styleFrom(foregroundColor: Colors.white),
+            icon: Icon(
+              satellite ? Icons.map_outlined : Icons.satellite_alt_outlined,
+            ),
+            label: Text(satellite ? 'Street map' : 'Satellite map'),
+          ),
+          const SizedBox(width: 12),
+        ],
+        backgroundColor: const Color(0xff201a55),
+        foregroundColor: Colors.white,
+      ),
+      body: LayoutBuilder(
+        builder: (context, size) => size.maxWidth >= 780
+            ? Row(
+                children: [
+                  Expanded(child: mapPanel()),
+                  SizedBox(width: 405, child: sidebar()),
+                ],
+              )
+            : Column(
+                children: [
+                  Expanded(child: mapPanel()),
+                  Expanded(child: sidebar()),
+                ],
+              ),
+      ),
+    ),
+  );
+}

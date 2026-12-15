@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Disaster Assessment Studio</title>
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.14.0/dist/maplibre-gl.css">
+<link rel="stylesheet" href="/studio.css">
+<script defer src="https://unpkg.com/maplibre-gl@5.14.0/dist/maplibre-gl.js"></script>
+<script defer src="/studio.js"></script>
+</head>
+<body>
+<header><div class="brand"><span class="mark" aria-hidden="true"></span><h1>Disaster Assessment Studio</h1></div><span class="header-note">Historical assessments</span></header>
+<main>
+  <section class="map-area" aria-label="Assessment map">
+    <div id="map"></div>
+    <div class="map-tag"><span></span><strong>Satellite basemap</strong><label class="place-label-toggle"><input type="checkbox" id="place-labels" checked disabled> Place names</label></div>
+    <p id="map-message" hidden role="status"></p>
+    <div class="legend" aria-label="Map legend"><span><i style="--dot:#80dcff"></i>Selected area</span><span id="coverage-key" hidden><i style="--dot:#bd9aff"></i>Assessed coverage</span><span data-legend-layer="damage" hidden><i style="--dot:#16a6df"></i>Predicted intact</span><span data-legend-layer="damage" hidden><i style="--dot:#ee414e"></i>Predicted damaged</span><span data-legend-layer="debris" hidden><i style="--dot:#ffbc62"></i>Estimated debris</span></div>
+  </section>
+  <aside>
+    <form id="form">
+      <p class="label">Incident</p>
+      <label class="sr-only" for="event">Historical incident</label><select id="event"></select>
+      <p id="location" class="muted"></p>
+      <div class="row"><button type="button" id="pick" class="quiet">Select region</button><button type="button" id="reset" class="quiet">Reset preset</button></div>
+      <details class="coords"><summary>Region coordinates</summary><div id="coordinates"></div></details>
+      <h2>Imagery windows</h2>
+      <div class="dates">
+        <label>Before start<input id="before-start" type="date" required></label><label>Before end<input id="before-end" type="date" required></label>
+        <label>After start<input id="after-start" type="date" required></label><label>After end<input id="after-end" type="date" required></label>
+      </div>
+      <div class="row actions"><button id="run" type="submit" class="primary">Run assessment</button><button id="saved" type="button">Open saved result</button></div>
+    </form>
+    <section id="status" aria-live="polite" hidden><strong id="step"></strong><progress id="progress" max="8" value="0"></progress><p id="message"></p></section>
+    <section id="results" hidden>
+      <div class="section-title"><h2>Assessment results</h2><button id="fit" class="quiet">Fit coverage</button></div>
+      <div id="metrics" class="metrics"></div>
+      <div id="layers" class="layers"></div>
+      <p class="muted">Colored shapes trace the AI predictions. Facilities show mapped infrastructure used for severity context.</p>
+      <div id="notes"></div>
+      <div id="inspection" class="inspection" aria-live="polite">Select a map feature to inspect it.</div>
+    </section>
+    <details id="imagery" hidden><summary>Cached source imagery</summary><ul id="images"></ul></details>
+  </aside>
+</main>
+</body>
+</html>

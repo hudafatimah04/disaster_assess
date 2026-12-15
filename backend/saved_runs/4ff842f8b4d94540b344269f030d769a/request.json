@@ -1,0 +1,19 @@
+{
+  "location": "Pacific Palisades, California, USA",
+  "disaster_type": "wildfire",
+  "aoi": [
+    -118.536,
+    34.041,
+    -118.52,
+    34.054
+  ],
+  "aoi_crs": "EPSG:4326",
+  "pre_date_range": [
+    "2024-11-20",
+    "2025-01-06"
+  ],
+  "post_date_range": [
+    "2025-01-08",
+    "2025-02-10"
+  ]
+}

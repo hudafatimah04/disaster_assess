@@ -1,0 +1,637 @@
+<?xml version='1.0' encoding='utf-8'?>
+<graphml xmlns="http://graphml.graphdrawing.org/xmlns" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://graphml.graphdrawing.org/xmlns http://graphml.graphdrawing.org/xmlns/1.0/graphml.xsd">
+  <key id="d14" for="edge" attr.name="geometry" attr.type="string" />
+  <key id="d13" for="edge" attr.name="length" attr.type="string" />
+  <key id="d12" for="edge" attr.name="reversed" attr.type="string" />
+  <key id="d11" for="edge" attr.name="oneway" attr.type="string" />
+  <key id="d10" for="edge" attr.name="ref" attr.type="string" />
+  <key id="d9" for="edge" attr.name="highway" attr.type="string" />
+  <key id="d8" for="edge" attr.name="osmid" attr.type="string" />
+  <key id="d7" for="node" attr.name="street_count" attr.type="string" />
+  <key id="d6" for="node" attr.name="x" attr.type="string" />
+  <key id="d5" for="node" attr.name="y" attr.type="string" />
+  <key id="d4" for="graph" attr.name="disaster_cache_key" attr.type="string" />
+  <key id="d3" for="graph" attr.name="simplified" attr.type="string" />
+  <key id="d2" for="graph" attr.name="crs" attr.type="string" />
+  <key id="d1" for="graph" attr.name="created_with" attr.type="string" />
+  <key id="d0" for="graph" attr.name="created_date" attr.type="string" />
+  <graph edgedefault="directed">
+    <node id="4806802742">
+      <data key="d5">26.1778558</data>
+      <data key="d6">90.6198273</data>
+      <data key="d7">3</data>
+    </node>
+    <node id="4904966143">
+      <data key="d5">26.1778767</data>
+      <data key="d6">90.6200631</data>
+      <data key="d7">3</data>
+    </node>
+    <node id="4904966187">
+      <data key="d5">26.1818892</data>
+      <data key="d6">90.6199685</data>
+      <data key="d7">3</data>
+    </node>
+    <node id="4904966192">
+      <data key="d5">26.1813187</data>
+      <data key="d6">90.6174579</data>
+      <data key="d7">3</data>
+    </node>
+    <node id="4904966194">
+      <data key="d5">26.1777534</data>
+      <data key="d6">90.6186018</data>
+      <data key="d7">3</data>
+    </node>
+    <node id="4904966195">
+      <data key="d5">26.1789093</data>
+      <data key="d6">90.6181982</data>
+      <data key="d7">3</data>
+    </node>
+    <node id="4904966359">
+      <data key="d5">26.1816196</data>
+      <data key="d6">90.6299061</data>
+      <data key="d7">3</data>
+    </node>
+    <node id="4904966369">
+      <data key="d5">26.1799687</data>
+      <data key="d6">90.6245938</data>
+      <data key="d7">3</data>
+    </node>
+    <node id="4904966370">
+      <data key="d5">26.1837016</data>
+      <data key="d6">90.6242546</data>
+      <data key="d7">3</data>
+    </node>
+    <node id="4904966376">
+      <data key="d5">26.1802981</data>
+      <data key="d6">90.6245631</data>
+      <data key="d7">3</data>
+    </node>
+    <node id="4904966378">
+      <data key="d5">26.1793137</data>
+      <data key="d6">90.6201777</data>
+      <data key="d7">4</data>
+    </node>
+    <node id="4904966379">
+      <data key="d5">26.1796819</data>
+      <data key="d6">90.6218755</data>
+      <data key="d7">3</data>
+    </node>
+    <node id="4904966382">
+      <data key="d5">26.1780548</data>
+      <data key="d6">90.6220686</data>
+      <data key="d7">3</data>
+    </node>
+    <node id="4904966396">
+      <data key="d5">26.1782906</data>
+      <data key="d6">90.6248045</data>
+      <data key="d7">4</data>
+    </node>
+    <node id="5296411918">
+      <data key="d5">26.1774866</data>
+      <data key="d6">90.6154108</data>
+      <data key="d7">3</data>
+    </node>
+    <node id="8681113044">
+      <data key="d5">26.1780631</data>
+      <data key="d6">90.6221584</data>
+      <data key="d7">3</data>
+    </node>
+    <node id="8681113063">
+      <data key="d5">26.1768559</data>
+      <data key="d6">90.6222255</data>
+      <data key="d7">3</data>
+    </node>
+    <node id="8681113066">
+      <data key="d5">26.1767133</data>
+      <data key="d6">90.6209885</data>
+      <data key="d7">1</data>
+    </node>
+    <node id="8681113068">
+      <data key="d5">26.1756926</data>
+      <data key="d6">90.6213511</data>
+      <data key="d7">3</data>
+    </node>
+    <node id="8681113075">
+      <data key="d5">26.1767746</data>
+      <data key="d6">90.6216103</data>
+      <data key="d7">3</data>
+    </node>
+    <node id="8681113076">
+      <data key="d5">26.1758909</data>
+      <data key="d6">90.620017</data>
+      <data key="d7">3</data>
+    </node>
+    <node id="8681113081">
+      <data key="d5">26.1781815</data>
+      <data key="d6">90.6234563</data>
+      <data key="d7">3</data>
+    </node>
+    <node id="8681113082">
+      <data key="d5">26.1774121</data>
+      <data key="d6">90.6235083</data>
+      <data key="d7">1</data>
+    </node>
+    <node id="8681113083">
+      <data key="d5">26.1766461</data>
+      <data key="d6">90.6250422</data>
+      <data key="d7">3</data>
+    </node>
+    <node id="8681113100">
+      <data key="d5">26.1765919</data>
+      <data key="d6">90.6222034</data>
+      <data key="d7">3</data>
+    </node>
+    <node id="11597683945">
+      <data key="d5">26.1784008</data>
+      <data key="d6">90.6262051</data>
+      <data key="d7">3</data>
+    </node>
+    <edge source="4806802742" target="4904966194" id="0">
+      <data key="d8">363595961</data>
+      <data key="d9">primary</data>
+      <data key="d10">SH46</data>
+      <data key="d11">False</data>
+      <data key="d12">False</data>
+      <data key="d13">122.82125079260616</data>
+    </edge>
+    <edge source="4806802742" target="8681113076" id="0">
+      <data key="d8">363595961</data>
+      <data key="d9">primary</data>
+      <data key="d10">SH46</data>
+      <data key="d11">False</data>
+      <data key="d12">True</data>
+      <data key="d13">219.30576865524836</data>
+    </edge>
+    <edge source="4806802742" target="4904966143" id="0">
+      <data key="d8">499188047</data>
+      <data key="d9">tertiary</data>
+      <data key="d11">False</data>
+      <data key="d12">True</data>
+      <data key="d13">23.64489100988114</data>
+    </edge>
+    <edge source="4904966143" target="4806802742" id="0">
+      <data key="d8">499188047</data>
+      <data key="d9">tertiary</data>
+      <data key="d11">False</data>
+      <data key="d12">False</data>
+      <data key="d13">23.64489100988114</data>
+    </edge>
+    <edge source="4904966143" target="4904966378" id="0">
+      <data key="d8">499188033</data>
+      <data key="d9">unclassified</data>
+      <data key="d11">False</data>
+      <data key="d12">False</data>
+      <data key="d13">174.09299510985642</data>
+      <data key="d14">LINESTRING (90.6200631 26.1778767, 90.6200677 26.1784351, 90.6201106 26.1784856, 90.6202716 26.1785506, 90.6203172 26.17863, 90.6203064 26.17876, 90.6201777 26.1793137)</data>
+    </edge>
+    <edge source="4904966143" target="4904966382" id="0">
+      <data key="d8">499188047</data>
+      <data key="d9">tertiary</data>
+      <data key="d11">False</data>
+      <data key="d12">True</data>
+      <data key="d13">201.10549960749</data>
+      <data key="d14">LINESTRING (90.6200631 26.1778767, 90.6204164 26.1779079, 90.6220686 26.1780548)</data>
+    </edge>
+    <edge source="4904966187" target="4904966378" id="0">
+      <data key="d8">499188033</data>
+      <data key="d9">unclassified</data>
+      <data key="d11">False</data>
+      <data key="d12">True</data>
+      <data key="d13">287.41157198795844</data>
+      <data key="d14">LINESTRING (90.6199685 26.1818892, 90.6199953 26.1817424, 90.6200328 26.1810178, 90.6200409 26.1804763, 90.6201777 26.1793137)</data>
+    </edge>
+    <edge source="4904966187" target="4904966370" id="0">
+      <data key="d8">499188035</data>
+      <data key="d9">unclassified</data>
+      <data key="d11">False</data>
+      <data key="d12">False</data>
+      <data key="d13">476.64782694517834</data>
+      <data key="d14">LINESTRING (90.6199685 26.1818892, 90.6204486 26.1820168, 90.6207409 26.182113, 90.6217065 26.1825343, 90.6224737 26.1828736, 90.6236672 26.1833286, 90.6238899 26.1834946, 90.6240615 26.1836391, 90.62415 26.1836968, 90.6242546 26.1837016)</data>
+    </edge>
+    <edge source="4904966187" target="4904966192" id="0">
+      <data key="d8">499188035</data>
+      <data key="d9">unclassified</data>
+      <data key="d11">False</data>
+      <data key="d12">True</data>
+      <data key="d13">258.45572757739933</data>
+      <data key="d14">LINESTRING (90.6199685 26.1818892, 90.6187722 26.181634, 90.6174579 26.1813187)</data>
+    </edge>
+    <edge source="4904966192" target="4904966187" id="0">
+      <data key="d8">499188035</data>
+      <data key="d9">unclassified</data>
+      <data key="d11">False</data>
+      <data key="d12">False</data>
+      <data key="d13">258.45572757739933</data>
+      <data key="d14">LINESTRING (90.6174579 26.1813187, 90.6187722 26.181634, 90.6199685 26.1818892)</data>
+    </edge>
+    <edge source="4904966192" target="4904966195" id="0">
+      <data key="d8">499188036</data>
+      <data key="d9">unclassified</data>
+      <data key="d11">False</data>
+      <data key="d12">True</data>
+      <data key="d13">278.0854693176457</data>
+      <data key="d14">LINESTRING (90.6174579 26.1813187, 90.6177261 26.1802813, 90.6181982 26.1789093)</data>
+    </edge>
+    <edge source="4904966194" target="5296411918" id="0">
+      <data key="d8">363595961</data>
+      <data key="d9">primary</data>
+      <data key="d10">SH46</data>
+      <data key="d11">False</data>
+      <data key="d12">False</data>
+      <data key="d13">319.80851943683</data>
+    </edge>
+    <edge source="4904966194" target="4806802742" id="0">
+      <data key="d8">363595961</data>
+      <data key="d9">primary</data>
+      <data key="d10">SH46</data>
+      <data key="d11">False</data>
+      <data key="d12">True</data>
+      <data key="d13">122.82125079260616</data>
+    </edge>
+    <edge source="4904966194" target="4904966195" id="0">
+      <data key="d8">499188036</data>
+      <data key="d9">unclassified</data>
+      <data key="d11">False</data>
+      <data key="d12">False</data>
+      <data key="d13">134.69274242581787</data>
+    </edge>
+    <edge source="4904966195" target="4904966194" id="0">
+      <data key="d8">499188036</data>
+      <data key="d9">unclassified</data>
+      <data key="d11">False</data>
+      <data key="d12">True</data>
+      <data key="d13">134.69274242581787</data>
+    </edge>
+    <edge source="4904966195" target="4904966192" id="0">
+      <data key="d8">499188036</data>
+      <data key="d9">unclassified</data>
+      <data key="d11">False</data>
+      <data key="d12">False</data>
+      <data key="d13">278.0854693176457</data>
+      <data key="d14">LINESTRING (90.6181982 26.1789093, 90.6177261 26.1802813, 90.6174579 26.1813187)</data>
+    </edge>
+    <edge source="4904966195" target="4904966378" id="0">
+      <data key="d8">499188045</data>
+      <data key="d9">unclassified</data>
+      <data key="d11">False</data>
+      <data key="d12">False</data>
+      <data key="d13">202.6446002869586</data>
+      <data key="d14">LINESTRING (90.6181982 26.1789093, 90.6193328 26.1791187, 90.6201777 26.1793137)</data>
+    </edge>
+    <edge source="4904966359" target="4904966369" id="0">
+      <data key="d8">499188044</data>
+      <data key="d9">unclassified</data>
+      <data key="d11">False</data>
+      <data key="d12">True</data>
+      <data key="d13">567.3144656885765</data>
+      <data key="d14">LINESTRING (90.6299061 26.1816196, 90.6292811 26.1816076, 90.6289753 26.1815691, 90.6282324 26.1814319, 90.6278166 26.1812802, 90.6270468 26.1809384, 90.6267142 26.1808373, 90.6262368 26.180652, 90.6257111 26.180445, 90.6251129 26.1801489, 90.6245938 26.1799687)</data>
+    </edge>
+    <edge source="4904966369" target="4904966376" id="0">
+      <data key="d8">499188048</data>
+      <data key="d9">tertiary</data>
+      <data key="d11">False</data>
+      <data key="d12">True</data>
+      <data key="d13">36.755549929379406</data>
+    </edge>
+    <edge source="4904966369" target="4904966359" id="0">
+      <data key="d8">499188044</data>
+      <data key="d9">unclassified</data>
+      <data key="d11">False</data>
+      <data key="d12">False</data>
+      <data key="d13">567.3144656885767</data>
+      <data key="d14">LINESTRING (90.6245938 26.1799687, 90.6251129 26.1801489, 90.6257111 26.180445, 90.6262368 26.180652, 90.6267142 26.1808373, 90.6270468 26.1809384, 90.6278166 26.1812802, 90.6282324 26.1814319, 90.6289753 26.1815691, 90.6292811 26.1816076, 90.6299061 26.1816196)</data>
+    </edge>
+    <edge source="4904966369" target="4904966396" id="0">
+      <data key="d8">499188048</data>
+      <data key="d9">tertiary</data>
+      <data key="d11">False</data>
+      <data key="d12">False</data>
+      <data key="d13">187.7943731236852</data>
+      <data key="d14">LINESTRING (90.6245938 26.1799687, 90.6246221 26.1796651, 90.6248045 26.1782906)</data>
+    </edge>
+    <edge source="4904966370" target="4904966187" id="0">
+      <data key="d8">499188035</data>
+      <data key="d9">unclassified</data>
+      <data key="d11">False</data>
+      <data key="d12">True</data>
+      <data key="d13">476.64782694517834</data>
+      <data key="d14">LINESTRING (90.6242546 26.1837016, 90.62415 26.1836968, 90.6240615 26.1836391, 90.6238899 26.1834946, 90.6236672 26.1833286, 90.6224737 26.1828736, 90.6217065 26.1825343, 90.6207409 26.182113, 90.6204486 26.1820168, 90.6199685 26.1818892)</data>
+    </edge>
+    <edge source="4904966370" target="4904966376" id="0">
+      <data key="d8">499188048</data>
+      <data key="d9">tertiary</data>
+      <data key="d11">False</data>
+      <data key="d12">False</data>
+      <data key="d13">380.6886744100375</data>
+      <data key="d14">LINESTRING (90.6242546 26.1837016, 90.624429 26.1826642, 90.6245014 26.1821082, 90.6244826 26.1816003, 90.6244639 26.1814222, 90.6245631 26.1802981)</data>
+    </edge>
+    <edge source="4904966376" target="4904966369" id="0">
+      <data key="d8">499188048</data>
+      <data key="d9">tertiary</data>
+      <data key="d11">False</data>
+      <data key="d12">False</data>
+      <data key="d13">36.755549929379406</data>
+    </edge>
+    <edge source="4904966376" target="4904966379" id="0">
+      <data key="d8">499188045</data>
+      <data key="d9">unclassified</data>
+      <data key="d11">False</data>
+      <data key="d12">True</data>
+      <data key="d13">276.8202672179717</data>
+      <data key="d14">LINESTRING (90.6245631 26.1802981, 90.623922 26.1801393, 90.6218755 26.1796819)</data>
+    </edge>
+    <edge source="4904966376" target="4904966370" id="0">
+      <data key="d8">499188048</data>
+      <data key="d9">tertiary</data>
+      <data key="d11">False</data>
+      <data key="d12">True</data>
+      <data key="d13">380.68867441003755</data>
+      <data key="d14">LINESTRING (90.6245631 26.1802981, 90.6244639 26.1814222, 90.6244826 26.1816003, 90.6245014 26.1821082, 90.624429 26.1826642, 90.6242546 26.1837016)</data>
+    </edge>
+    <edge source="4904966378" target="4904966379" id="0">
+      <data key="d8">499188045</data>
+      <data key="d9">unclassified</data>
+      <data key="d11">False</data>
+      <data key="d12">False</data>
+      <data key="d13">174.29736063348332</data>
+    </edge>
+    <edge source="4904966378" target="4904966187" id="0">
+      <data key="d8">499188033</data>
+      <data key="d9">unclassified</data>
+      <data key="d11">False</data>
+      <data key="d12">False</data>
+      <data key="d13">287.41157198795844</data>
+      <data key="d14">LINESTRING (90.6201777 26.1793137, 90.6200409 26.1804763, 90.6200328 26.1810178, 90.6199953 26.1817424, 90.6199685 26.1818892)</data>
+    </edge>
+    <edge source="4904966378" target="4904966143" id="0">
+      <data key="d8">499188033</data>
+      <data key="d9">unclassified</data>
+      <data key="d11">False</data>
+      <data key="d12">True</data>
+      <data key="d13">174.09299510985642</data>
+      <data key="d14">LINESTRING (90.6201777 26.1793137, 90.6203064 26.17876, 90.6203172 26.17863, 90.6202716 26.1785506, 90.6201106 26.1784856, 90.6200677 26.1784351, 90.6200631 26.1778767)</data>
+    </edge>
+    <edge source="4904966378" target="4904966195" id="0">
+      <data key="d8">499188045</data>
+      <data key="d9">unclassified</data>
+      <data key="d11">False</data>
+      <data key="d12">True</data>
+      <data key="d13">202.6446002869586</data>
+      <data key="d14">LINESTRING (90.6201777 26.1793137, 90.6193328 26.1791187, 90.6181982 26.1789093)</data>
+    </edge>
+    <edge source="4904966379" target="4904966378" id="0">
+      <data key="d8">499188045</data>
+      <data key="d9">unclassified</data>
+      <data key="d11">False</data>
+      <data key="d12">True</data>
+      <data key="d13">174.29736063348332</data>
+    </edge>
+    <edge source="4904966379" target="4904966376" id="0">
+      <data key="d8">499188045</data>
+      <data key="d9">unclassified</data>
+      <data key="d11">False</data>
+      <data key="d12">False</data>
+      <data key="d13">276.8202672179717</data>
+      <data key="d14">LINESTRING (90.6218755 26.1796819, 90.623922 26.1801393, 90.6245631 26.1802981)</data>
+    </edge>
+    <edge source="4904966379" target="4904966382" id="0">
+      <data key="d8">499188046</data>
+      <data key="d9">unclassified</data>
+      <data key="d11">False</data>
+      <data key="d12">True</data>
+      <data key="d13">181.95699005098612</data>
+      <data key="d14">LINESTRING (90.6218755 26.1796819, 90.6219989 26.1787143, 90.6220686 26.1780548)</data>
+    </edge>
+    <edge source="4904966382" target="8681113044" id="0">
+      <data key="d8">499188047</data>
+      <data key="d9">tertiary</data>
+      <data key="d11">False</data>
+      <data key="d12">True</data>
+      <data key="d13">9.008499356692337</data>
+    </edge>
+    <edge source="4904966382" target="4904966379" id="0">
+      <data key="d8">499188046</data>
+      <data key="d9">unclassified</data>
+      <data key="d11">False</data>
+      <data key="d12">False</data>
+      <data key="d13">181.95699005098612</data>
+      <data key="d14">LINESTRING (90.6220686 26.1780548, 90.6219989 26.1787143, 90.6218755 26.1796819)</data>
+    </edge>
+    <edge source="4904966382" target="4904966143" id="0">
+      <data key="d8">499188047</data>
+      <data key="d9">tertiary</data>
+      <data key="d11">False</data>
+      <data key="d12">False</data>
+      <data key="d13">201.10549960749</data>
+      <data key="d14">LINESTRING (90.6220686 26.1780548, 90.6204164 26.1779079, 90.6200631 26.1778767)</data>
+    </edge>
+    <edge source="4904966396" target="8681113081" id="0">
+      <data key="d8">499188047</data>
+      <data key="d9">tertiary</data>
+      <data key="d11">False</data>
+      <data key="d12">False</data>
+      <data key="d13">135.0818642188032</data>
+    </edge>
+    <edge source="4904966396" target="11597683945" id="0">
+      <data key="d8">499188047</data>
+      <data key="d9">tertiary</data>
+      <data key="d11">False</data>
+      <data key="d12">True</data>
+      <data key="d13">140.3015913859071</data>
+      <data key="d14">LINESTRING (90.6248045 26.1782906, 90.6259847 26.1783821, 90.6262051 26.1784008)</data>
+    </edge>
+    <edge source="4904966396" target="8681113083" id="0">
+      <data key="d8">499188048</data>
+      <data key="d9">tertiary</data>
+      <data key="d11">False</data>
+      <data key="d12">False</data>
+      <data key="d13">184.40011856600003</data>
+      <data key="d14">LINESTRING (90.6248045 26.1782906, 90.6250352 26.1767188, 90.6250422 26.1766461)</data>
+    </edge>
+    <edge source="4904966396" target="4904966369" id="0">
+      <data key="d8">499188048</data>
+      <data key="d9">tertiary</data>
+      <data key="d11">False</data>
+      <data key="d12">True</data>
+      <data key="d13">187.7943731236852</data>
+      <data key="d14">LINESTRING (90.6248045 26.1782906, 90.6246221 26.1796651, 90.6245938 26.1799687)</data>
+    </edge>
+    <edge source="5296411918" target="4904966194" id="0">
+      <data key="d8">363595961</data>
+      <data key="d9">primary</data>
+      <data key="d10">SH46</data>
+      <data key="d11">False</data>
+      <data key="d12">True</data>
+      <data key="d13">319.80851943683</data>
+    </edge>
+    <edge source="8681113044" target="4904966382" id="0">
+      <data key="d8">499188047</data>
+      <data key="d9">tertiary</data>
+      <data key="d11">False</data>
+      <data key="d12">False</data>
+      <data key="d13">9.008499356692337</data>
+    </edge>
+    <edge source="8681113044" target="8681113081" id="0">
+      <data key="d8">499188047</data>
+      <data key="d9">tertiary</data>
+      <data key="d11">False</data>
+      <data key="d12">True</data>
+      <data key="d13">130.1848653171777</data>
+      <data key="d14">LINESTRING (90.6221584 26.1780631, 90.6233481 26.1781727, 90.6234563 26.1781815)</data>
+    </edge>
+    <edge source="8681113044" target="8681113063" id="0">
+      <data key="d8">936908481</data>
+      <data key="d9">residential</data>
+      <data key="d11">False</data>
+      <data key="d12">False</data>
+      <data key="d13">134.78253273406975</data>
+      <data key="d14">LINESTRING (90.6221584 26.1780631, 90.6221878 26.1774676, 90.6222388 26.177217, 90.6222255 26.1768559)</data>
+    </edge>
+    <edge source="8681113063" target="8681113100" id="0">
+      <data key="d8">936908481</data>
+      <data key="d9">residential</data>
+      <data key="d11">False</data>
+      <data key="d12">False</data>
+      <data key="d13">29.448408755606685</data>
+      <data key="d14">LINESTRING (90.6222255 26.1768559, 90.6222227 26.1767805, 90.6222034 26.1765919)</data>
+    </edge>
+    <edge source="8681113063" target="8681113044" id="0">
+      <data key="d8">936908481</data>
+      <data key="d9">residential</data>
+      <data key="d11">False</data>
+      <data key="d12">True</data>
+      <data key="d13">134.78253273406975</data>
+      <data key="d14">LINESTRING (90.6222255 26.1768559, 90.6222388 26.177217, 90.6221878 26.1774676, 90.6221584 26.1780631)</data>
+    </edge>
+    <edge source="8681113063" target="8681113075" id="0">
+      <data key="d8">936908482</data>
+      <data key="d9">residential</data>
+      <data key="d11">False</data>
+      <data key="d12">False</data>
+      <data key="d13">62.06716312639672</data>
+      <data key="d14">LINESTRING (90.6222255 26.1768559, 90.6217996 26.1767941, 90.6216103 26.1767746)</data>
+    </edge>
+    <edge source="8681113066" target="8681113075" id="0">
+      <data key="d8">936908482</data>
+      <data key="d9">residential</data>
+      <data key="d11">False</data>
+      <data key="d12">True</data>
+      <data key="d13">62.42353880979631</data>
+      <data key="d14">LINESTRING (90.6209885 26.1767133, 90.6213704 26.1767499, 90.6216103 26.1767746)</data>
+    </edge>
+    <edge source="8681113068" target="8681113075" id="0">
+      <data key="d8">936908483</data>
+      <data key="d9">residential</data>
+      <data key="d11">False</data>
+      <data key="d12">False</data>
+      <data key="d13">127.7018623803007</data>
+      <data key="d14">LINESTRING (90.6213511 26.1756926, 90.6214176 26.175735, 90.621467 26.1758352, 90.6215335 26.1759642, 90.6215914 26.1760913, 90.6215936 26.1761548, 90.6216322 26.1764071, 90.6216103 26.1767746)</data>
+    </edge>
+    <edge source="8681113068" target="8681113076" id="0">
+      <data key="d8">936908484</data>
+      <data key="d9">residential</data>
+      <data key="d11">False</data>
+      <data key="d12">True</data>
+      <data key="d13">137.2708494755465</data>
+      <data key="d14">LINESTRING (90.6213511 26.1756926, 90.62104 26.1757851, 90.6208125 26.1758794, 90.6206752 26.1758948, 90.6201066 26.1759006, 90.620017 26.1758909)</data>
+    </edge>
+    <edge source="8681113075" target="8681113066" id="0">
+      <data key="d8">936908482</data>
+      <data key="d9">residential</data>
+      <data key="d11">False</data>
+      <data key="d12">False</data>
+      <data key="d13">62.42353880979631</data>
+      <data key="d14">LINESTRING (90.6216103 26.1767746, 90.6213704 26.1767499, 90.6209885 26.1767133)</data>
+    </edge>
+    <edge source="8681113075" target="8681113063" id="0">
+      <data key="d8">936908482</data>
+      <data key="d9">residential</data>
+      <data key="d11">False</data>
+      <data key="d12">True</data>
+      <data key="d13">62.06716312639672</data>
+      <data key="d14">LINESTRING (90.6216103 26.1767746, 90.6217996 26.1767941, 90.6222255 26.1768559)</data>
+    </edge>
+    <edge source="8681113075" target="8681113068" id="0">
+      <data key="d8">936908483</data>
+      <data key="d9">residential</data>
+      <data key="d11">False</data>
+      <data key="d12">True</data>
+      <data key="d13">127.7018623803007</data>
+      <data key="d14">LINESTRING (90.6216103 26.1767746, 90.6216322 26.1764071, 90.6215936 26.1761548, 90.6215914 26.1760913, 90.6215335 26.1759642, 90.621467 26.1758352, 90.6214176 26.175735, 90.6213511 26.1756926)</data>
+    </edge>
+    <edge source="8681113076" target="4806802742" id="0">
+      <data key="d8">363595961</data>
+      <data key="d9">primary</data>
+      <data key="d10">SH46</data>
+      <data key="d11">False</data>
+      <data key="d12">False</data>
+      <data key="d13">219.30576865524836</data>
+    </edge>
+    <edge source="8681113076" target="8681113068" id="0">
+      <data key="d8">936908484</data>
+      <data key="d9">residential</data>
+      <data key="d11">False</data>
+      <data key="d12">False</data>
+      <data key="d13">137.2708494755465</data>
+      <data key="d14">LINESTRING (90.620017 26.1758909, 90.6201066 26.1759006, 90.6206752 26.1758948, 90.6208125 26.1758794, 90.62104 26.1757851, 90.6213511 26.1756926)</data>
+    </edge>
+    <edge source="8681113081" target="4904966396" id="0">
+      <data key="d8">499188047</data>
+      <data key="d9">tertiary</data>
+      <data key="d11">False</data>
+      <data key="d12">True</data>
+      <data key="d13">135.0818642188032</data>
+    </edge>
+    <edge source="8681113081" target="8681113082" id="0">
+      <data key="d8">936908485</data>
+      <data key="d9">residential</data>
+      <data key="d11">False</data>
+      <data key="d12">False</data>
+      <data key="d13">85.71071887112534</data>
+    </edge>
+    <edge source="8681113081" target="8681113044" id="0">
+      <data key="d8">499188047</data>
+      <data key="d9">tertiary</data>
+      <data key="d11">False</data>
+      <data key="d12">False</data>
+      <data key="d13">130.1848653171777</data>
+      <data key="d14">LINESTRING (90.6234563 26.1781815, 90.6233481 26.1781727, 90.6221584 26.1780631)</data>
+    </edge>
+    <edge source="8681113082" target="8681113081" id="0">
+      <data key="d8">936908485</data>
+      <data key="d9">residential</data>
+      <data key="d11">False</data>
+      <data key="d12">True</data>
+      <data key="d13">85.71071887112534</data>
+    </edge>
+    <edge source="8681113083" target="4904966396" id="0">
+      <data key="d8">499188048</data>
+      <data key="d9">tertiary</data>
+      <data key="d11">False</data>
+      <data key="d12">True</data>
+      <data key="d13">184.40011856600003</data>
+      <data key="d14">LINESTRING (90.6250422 26.1766461, 90.6250352 26.1767188, 90.6248045 26.1782906)</data>
+    </edge>
+    <edge source="8681113100" target="8681113063" id="0">
+      <data key="d8">936908481</data>
+      <data key="d9">residential</data>
+      <data key="d11">False</data>
+      <data key="d12">True</data>
+      <data key="d13">29.448408755606685</data>
+      <data key="d14">LINESTRING (90.6222034 26.1765919, 90.6222227 26.1767805, 90.6222255 26.1768559)</data>
+    </edge>
+    <edge source="11597683945" target="4904966396" id="0">
+      <data key="d8">499188047</data>
+      <data key="d9">tertiary</data>
+      <data key="d11">False</data>
+      <data key="d12">False</data>
+      <data key="d13">140.3015913859071</data>
+      <data key="d14">LINESTRING (90.6262051 26.1784008, 90.6259847 26.1783821, 90.6248045 26.1782906)</data>
+    </edge>
+    <data key="d0">2026-12-11 16:01:39</data>
+    <data key="d1">OSMnx 2.2.0</data>
+    <data key="d2">epsg:4326</data>
+    <data key="d3">True</data>
+    <data key="d4">97e6f629a183d483ebf2db44</data>
+  </graph>
+</graphml>
