@@ -6,6 +6,7 @@ import sys
 from pathlib import Path
 
 from admin import read, save
+from geojson_utils import replace_non_finite_numeric_properties
 
 main, folder = (Path(value).resolve() for value in sys.argv[1:3])
 sys.path[:0] = [str(main), str(main / "backend")]
@@ -59,12 +60,14 @@ def run(saved_report=None):
     if missing:
         raise RuntimeError("Assessment Python is missing: " + ", ".join(missing) +
                            ". Set ASSESSMENT_PYTHON to the Python environment for Main.")
+    import json
+
     from app.engine.severity_engine import SeverityAssessmentEngine
+    from app.gis.building_footprints import resolve_building_damage
     from app.gis.population import PopulationDataProvider
-    from app.gis.raster_parser import parse_damage_geotiff
+    from app.gis.raster_parser import damage_raster_bounds, parse_damage_geotiff
     from app.routing.road_risk_updater import extract_graph_edges_as_gdf
     from app.routing.router import DisasterRouter
-    import json
 
     class AssessmentPopulation(PopulationDataProvider):
         def fetch_or_estimate_population_grid(self, bounds, grid_cell_size_m=100, buildings_gdf=None):
@@ -156,32 +159,16 @@ def run(saved_report=None):
         raise RuntimeError(" | ".join(messages) or "Inference did not produce a GeoTIFF.")
 
     update(5, "Reading the AI GeoTIFF and loading OpenStreetMap roads and facilities.")
-    damage = parse_damage_geotiff(result["prediction_paths"][0], allow_empty=True)
+    damage_raster = parse_damage_geotiff(result["prediction_paths"][0], allow_empty=True)
+    raster_bounds = damage_raster_bounds(result["prediction_paths"][0])
     bounds = tuple(config["aoi"])
     features = []
     summary = {}
-    notes = [] if not damage.empty else ["The model predicted no building polygons in the assessed area."]
+    notes = [] if not damage_raster.empty else ["The model predicted no building polygons in the assessed area."]
     if result["stages"]["inference"]["metadata"].get("clear_area_crop"):
-        import rasterio
-        from rasterio.warp import transform_bounds
-        with rasterio.open(result["prediction_paths"][0]) as prediction:
-            bounds = transform_bounds(prediction.crs, "EPSG:4326", *prediction.bounds)
+        bounds = raster_bounds
         notes.append("AI and severity cover only the cloud-free patch shared by all four images.")
 
-    def add(collection, kind):
-        for feature in collection["features"]:
-            feature["properties"]["kind"] = kind
-            features.append(feature)
-
-    add(json.loads(damage.to_json()), "damage")
-
-    def publish():
-        save(folder / "map.geojson", {
-            "type": "FeatureCollection", "features": features, "bbox": bounds,
-            "summary": summary, "notes": notes, "location": config["location"],
-        })
-
-    publish()
     if saved_report is not None:
         class CachedRouter(DisasterRouter):
             @staticmethod
@@ -192,9 +179,52 @@ def run(saved_report=None):
             def _download_critical_infrastructure(bounds):
                 raise RuntimeError("Cached infrastructure required for offline recovery.")
 
-        router = CachedRouter(bounds=bounds, cache_dir=folder.parent / "osm_cache", cache_ttl_hours=float("inf"))
+        osm_cache_dir = os.environ.get("OSMNX_CACHE_DIR", str(folder.parent / "osm_cache"))
+        router = CachedRouter(bounds=bounds, cache_dir=osm_cache_dir, cache_ttl_hours=float("inf"))
     else:
-        router = DisasterRouter(bounds=bounds, cache_dir=folder.parent / "osm_cache")
+        osm_cache_dir = os.environ.get("OSMNX_CACHE_DIR", str(folder.parent / "osm_cache"))
+        router = DisasterRouter(bounds=bounds, cache_dir=osm_cache_dir)
+
+    local_buildings = Path(
+        os.environ.get(
+            "OVERTURE_BUILDINGS_PATH",
+            str(main / "backend" / "data" / "overture_buildings.geojson"),
+        )
+    ).expanduser()
+    damage_buildings, footprint_source = resolve_building_damage(
+        damage_raster,
+        bounds=raster_bounds,
+        local_path=local_buildings,
+        cache_dir=router.cache_dir,
+        cache_ttl_hours=router.cache_ttl_seconds / 3600,
+    )
+    if damage_buildings is None:
+        damage = damage_raster.copy()
+        damage["footprint"] = False
+        logger.warning("No building footprints available; retaining polygonized raster damage regions.")
+        notes.append("No building footprints were available; damage outlines show model-predicted raster regions.")
+    else:
+        damage = damage_buildings
+        logger.info("Using %s building footprints for damage alignment.", footprint_source)
+        notes.append(
+            f"Building outlines use {footprint_source} footprints; damage classes are assigned by greatest overlap with model pixels."
+        )
+
+    def add(collection, kind):
+        for feature in collection["features"]:
+            feature["properties"]["kind"] = kind
+            features.append(feature)
+
+    damage_columns = [name for name in ("damage_class", "footprint", "geometry") if name in damage]
+    add(json.loads(damage[damage_columns].to_json()), "damage")
+
+    def publish():
+        save(folder / "map.geojson", {
+            "type": "FeatureCollection", "features": features, "bbox": bounds,
+            "summary": summary, "notes": notes, "location": config["location"],
+        })
+
+    publish()
     if router.graph_source == "fallback-grid":
         raise RuntimeError("OpenStreetMap roads were unavailable. AI damage is available. Severity needs a real road network.")
     update(6, "Calculating severity, debris estimates and road risk.")
@@ -218,8 +248,33 @@ def run(saved_report=None):
         notes.append("OpenStreetMap returned no critical facilities for this area.")
     roads = extract_graph_edges_as_gdf(router.graph)
     if not roads.empty:
-        columns = [name for name in ("name", "is_blocked", "risk_level", "geometry") if name in roads]
-        add(json.loads(roads[columns].to_crs(4326).to_json()), "road")
+        if roads.index.nlevels == 3:
+            edge_ids = list(roads.index)
+            roads["road_id"] = [f"{u}:{v}:{key}" for u, v, key in edge_ids]
+            roads["u"] = [str(u) for u, _, _ in edge_ids]
+            roads["v"] = [str(v) for _, v, _ in edge_ids]
+        columns = [
+            name
+            for name in (
+                "name",
+                "road_id",
+                "u",
+                "v",
+                "length",
+                "adjusted_weight",
+                "risk_multiplier",
+                "is_blocked",
+                "risk_level",
+                "geometry",
+            )
+            if name in roads
+        ]
+        road_features = json.loads(roads[columns].to_crs(4326).to_json())
+        replace_non_finite_numeric_properties(
+            road_features,
+            ("adjusted_weight", "risk_multiplier"),
+        )
+        add(road_features, "road")
     publish()
     update(7, "Damage and severity layers are ready.", "complete")
 

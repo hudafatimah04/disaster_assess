@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
@@ -14,21 +14,36 @@ const events = [
     'Morigaon flood selection',
     'Goalpara, Assam',
     'flood',
-    [92.26051425860841, 26.227233755960036, 92.3759964255913, 26.309944217105222],
+    [
+      92.26051425860841,
+      26.227233755960036,
+      92.3759964255913,
+      26.309944217105222,
+    ],
     ['2024-05-15', '2024-06-05', '2024-07-05', '2024-08-15'],
   ),
   (
     'Palisades wildfire - west',
     'Pacific Palisades, California, USA',
     'wildfire',
-    [-118.55362550149366, 34.04153699138636, -118.53708409829564, 34.05502801251589],
+    [
+      -118.55362550149366,
+      34.04153699138636,
+      -118.53708409829564,
+      34.05502801251589,
+    ],
     ['2024-11-20', '2025-01-06', '2025-01-08', '2025-02-10'],
   ),
   (
     'Palisades wildfire - north',
     'Pacific Palisades, California, USA',
     'wildfire',
-    [-118.55798323386173, 34.05564057119231, -118.54429053481509, 34.062751024845326],
+    [
+      -118.55798323386173,
+      34.05564057119231,
+      -118.54429053481509,
+      34.062751024845326,
+    ],
     ['2024-11-20', '2025-01-06', '2025-01-08', '2025-02-10'],
   ),
   (
@@ -103,7 +118,7 @@ class _AdministratorState extends State<Administrator> {
   final detailsScroll = ScrollController();
   final form = GlobalKey<FormState>();
   final dates = List.generate(4, (_) => TextEditingController());
-  final layers = <String>{'damage', 'severity', 'debris', 'facility'};
+  final layers = <String>{'damage', 'severity', 'debris', 'road', 'facility'};
   int eventIndex = 0;
   List<double> bounds = [...events.first.$4];
   LatLng? corner;
@@ -112,11 +127,18 @@ class _AdministratorState extends State<Administrator> {
   bool running = false;
   bool viewingSaved = false;
   bool ready = false;
+  bool choosingRoute = false;
+  bool routeLoading = false;
   String? problem;
+  String? routeProblem;
   Json? status;
   Json? result;
   Json? selection;
+  Json? routeInfo;
   String? runId;
+  LatLng? routeOrigin;
+  LatLng? routeDestination;
+  List<LatLng> routeLine = [];
   Timer? pollTimer;
 
   @override
@@ -177,6 +199,13 @@ class _AdministratorState extends State<Administrator> {
       result = null;
       selection = null;
       runId = null;
+      choosingRoute = false;
+      routeLoading = false;
+      routeOrigin = null;
+      routeDestination = null;
+      routeLine = [];
+      routeInfo = null;
+      routeProblem = null;
     });
     fit();
   }
@@ -189,8 +218,9 @@ class _AdministratorState extends State<Administrator> {
     }
     final a = corner!;
     if ((a.latitude - p.latitude).abs() < .0001 ||
-        (a.longitude - p.longitude).abs() < .0001)
+        (a.longitude - p.longitude).abs() < .0001) {
       return;
+    }
     setState(() {
       bounds = [
         math.min(a.longitude, p.longitude),
@@ -204,6 +234,13 @@ class _AdministratorState extends State<Administrator> {
       selection = null;
       status = null;
       runId = null;
+      choosingRoute = false;
+      routeLoading = false;
+      routeOrigin = null;
+      routeDestination = null;
+      routeLine = [];
+      routeInfo = null;
+      routeProblem = null;
     });
     fit();
   }
@@ -235,6 +272,13 @@ class _AdministratorState extends State<Administrator> {
       result = null;
       selection = null;
       runId = null;
+      choosingRoute = false;
+      routeLoading = false;
+      routeOrigin = null;
+      routeDestination = null;
+      routeLine = [];
+      routeInfo = null;
+      routeProblem = null;
       status = {
         'step': 0,
         'state': 'running',
@@ -258,7 +302,7 @@ class _AdministratorState extends State<Administrator> {
       viewingSaved = run['saved'] == true;
       await refreshRun();
     } catch (error) {
-      if (mounted)
+      if (mounted) {
         setState(() {
           problem = savedOnly
               ? 'Could not open saved result. $error'
@@ -266,6 +310,7 @@ class _AdministratorState extends State<Administrator> {
           running = false;
           status = null;
         });
+      }
     }
   }
 
@@ -304,6 +349,77 @@ class _AdministratorState extends State<Administrator> {
     }
   }
 
+  void beginRouteSelection() {
+    if (runId == null || result == null || routeLoading) return;
+    setState(() {
+      choosingRoute = true;
+      routeOrigin = null;
+      routeDestination = null;
+      routeLine = [];
+      routeInfo = null;
+      routeProblem = null;
+    });
+  }
+
+  void cancelRouteSelection() {
+    setState(() {
+      choosingRoute = false;
+      routeLoading = false;
+      routeOrigin = null;
+      routeDestination = null;
+      routeLine = [];
+      routeInfo = null;
+      routeProblem = null;
+    });
+  }
+
+  Future<void> chooseRoutePoint(LatLng position) async {
+    if (routeOrigin == null) {
+      setState(() {
+        routeOrigin = position;
+        routeProblem = null;
+      });
+      return;
+    }
+
+    final id = runId;
+    if (id == null) return;
+    final origin = routeOrigin!;
+    setState(() {
+      routeDestination = position;
+      choosingRoute = false;
+      routeLoading = true;
+      routeProblem = null;
+      routeLine = [];
+      routeInfo = null;
+    });
+    try {
+      final response = await request(
+        '/admin/assessments/$id/route',
+        data: {
+          'origin': [origin.longitude, origin.latitude],
+          'destination': [position.longitude, position.latitude],
+        },
+      );
+      if (!mounted || id != runId) return;
+      if (response['status'] != 'SUCCESS') {
+        throw Exception(response['reason'] ?? 'No safe route exists.');
+      }
+      final geometry = response['geometry'] as Json;
+      setState(() {
+        routeInfo = response;
+        routeLine = points(geometry['coordinates']);
+        routeLoading = false;
+      });
+    } catch (error) {
+      if (!mounted || id != runId) return;
+      setState(() {
+        routeProblem = 'Unable to calculate a safe route. $error';
+        routeLoading = false;
+      });
+    }
+  }
+
   Color color(Json properties) {
     return switch (properties['kind']) {
       'severity' => switch ('${properties['severity_zone']}'.toUpperCase()) {
@@ -332,8 +448,9 @@ class _AdministratorState extends State<Administrator> {
       previous = i++
     ) {
       final a = ring[previous], b = ring[i];
-      if ((a.latitude > point.latitude) == (b.latitude > point.latitude))
+      if ((a.latitude > point.latitude) == (b.latitude > point.latitude)) {
         continue;
+      }
       final crossing =
           a.longitude +
           (b.longitude - a.longitude) *
@@ -371,9 +488,7 @@ class _AdministratorState extends State<Administrator> {
         .where((polygon) => polygon.hitValue?['kind'] == 'severity')
         .firstOrNull
         ?.hitValue;
-    selectFeature(
-      selected == null ? null : {...selected, if (cell != null) 'cell': cell},
-    );
+    selectFeature(selected == null ? null : {...selected, 'cell': ?cell});
   }
 
   String facilityName(Json properties) {
@@ -402,7 +517,13 @@ class _AdministratorState extends State<Administrator> {
             Text(title, style: Theme.of(context).textTheme.titleMedium),
             if (kind == 'facility') const Text('OpenStreetMap facility record'),
             if (properties['damage_class'] != null)
-              Text('Model prediction • ${properties['damage_class']}'),
+              Text(
+                properties['footprint'] == true
+                    ? 'Building footprint • model overlap: ${properties['damage_class']}'
+                    : properties['footprint'] == false
+                    ? 'Raster region • model prediction: ${properties['damage_class']}'
+                    : 'Model prediction • ${properties['damage_class']}',
+              ),
             if (properties['scatter_radius_m'] case final num radius)
               Text('Estimated debris radius • ${radius.round()} m'),
             if (details['severity_score'] != null) ...[
@@ -539,6 +660,8 @@ class _AdministratorState extends State<Administrator> {
             onTap: (_, p) {
               if (picking) {
                 tapMap(p);
+              } else if (choosingRoute) {
+                unawaited(chooseRoutePoint(p));
               } else {
                 inspectPoint(p, polygons);
               }
@@ -555,10 +678,30 @@ class _AdministratorState extends State<Administrator> {
             IgnorePointer(
               child: PolygonLayer<Json>(polygons: [...halos, ...polygons]),
             ),
-            PolylineLayer(polylines: lines),
+            PolylineLayer(
+              polylines: [
+                ...lines,
+                if (routeLine.length > 1)
+                  Polyline(
+                    points: routeLine,
+                    color: const Color(0xff3d24d8),
+                    strokeWidth: 6,
+                  ),
+              ],
+            ),
             MarkerLayer(
               markers: [
                 ...markers,
+                if (routeOrigin != null)
+                  Marker(
+                    point: routeOrigin!,
+                    child: const Icon(Icons.trip_origin, color: Colors.green),
+                  ),
+                if (routeDestination != null)
+                  Marker(
+                    point: routeDestination!,
+                    child: const Icon(Icons.flag, color: Color(0xff3d24d8)),
+                  ),
                 if (corner != null)
                   Marker(
                     point: corner!,
@@ -573,7 +716,11 @@ class _AdministratorState extends State<Administrator> {
           left: 12,
           child: Chip(
             label: Text(
-              picking
+              choosingRoute
+                  ? routeOrigin == null
+                        ? 'Tap the route start'
+                        : 'Tap the route destination'
+                  : picking
                   ? (corner == null
                         ? 'Tap the first corner'
                         : 'Tap the opposite corner')
@@ -647,8 +794,9 @@ class _AdministratorState extends State<Administrator> {
                   firstDate: DateTime(2015),
                   lastDate: today,
                 );
-                if (mounted && date != null)
+                if (mounted && date != null) {
                   dates[index].text = date.toIso8601String().split('T').first;
+                }
               },
       ),
     ),
@@ -661,181 +809,225 @@ class _AdministratorState extends State<Administrator> {
     },
   );
 
-  Widget sidebar() => Form(
-    key: form,
-    child: ListView(
-      controller: detailsScroll,
-      padding: const EdgeInsets.all(20),
-      children: [
-        Text(
-          'Assess a past disaster',
-          style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-            fontFamily: 'Georgia',
-            fontWeight: FontWeight.w700,
-            color: const Color(0xff201a55),
+  Widget sidebar() {
+    final features = (result?['features'] as List? ?? []).cast<Json>();
+    final damageFeatures = features
+        .where((feature) => feature['properties']['kind'] == 'damage')
+        .toList();
+    final legacyFootprintResult =
+        damageFeatures.isNotEmpty &&
+        damageFeatures.every(
+          (feature) =>
+              !(feature['properties'] as Json).containsKey('footprint'),
+        );
+    return Form(
+      key: form,
+      child: ListView(
+        controller: detailsScroll,
+        padding: const EdgeInsets.all(20),
+        children: [
+          Text(
+            'Assess a past disaster',
+            style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+              fontFamily: 'Georgia',
+              fontWeight: FontWeight.w700,
+              color: const Color(0xff201a55),
+            ),
           ),
-        ),
-        const SizedBox(height: 12),
-        DropdownButtonFormField<int>(
-          initialValue: eventIndex,
-          isExpanded: true,
-          items: [
-            for (var i = 0; i < events.length; i++)
-              DropdownMenuItem(value: i, child: Text(events[i].$1)),
-          ],
-          onChanged: running
-              ? null
-              : (i) {
-                  if (i != null) chooseEvent(i);
-                },
-          decoration: const InputDecoration(labelText: 'Past disaster'),
-        ),
-        Text(events[eventIndex].$2),
-        const SizedBox(height: 12),
-        const Text(
-          'Analysis area',
-          style: TextStyle(fontWeight: FontWeight.bold),
-        ),
-        const Text(
-          'The outlined area determines which imagery is fetched and where damage is assessed.',
-        ),
-        Wrap(
-          spacing: 8,
-          children: [
-            OutlinedButton.icon(
-              icon: const Icon(Icons.crop_free),
-              onPressed: running
-                  ? null
-                  : () => setState(() {
-                      picking = !picking;
-                      corner = null;
-                    }),
-              label: Text(
-                picking ? 'Cancel selection' : 'Select region on map',
-              ),
-            ),
-            TextButton(
-              onPressed: running ? null : () => chooseEvent(eventIndex),
-              child: const Text('Reset preset'),
-            ),
-          ],
-        ),
-        const SizedBox(height: 10),
-        const Text(
-          'Before and after imagery',
-          style: TextStyle(fontWeight: FontWeight.bold),
-        ),
-        Text(
-          eventIndex == 0
-              ? 'Verified Goalpara dates and area. Reset preset restores this setup.'
-              : 'Suggested windows. Imagery still needs to pass coverage and cloud checks.',
-        ),
-        const SizedBox(height: 8),
-        dateField(0, 'Before start'),
-        dateField(1, 'Before end'),
-        dateField(2, 'After start'),
-        dateField(3, 'After end'),
-        const SizedBox(height: 16),
-        FilledButton.icon(
-          onPressed: running || picking ? null : () => start(),
-          icon: const Icon(Icons.play_arrow),
-          label: const Text('Run assessment'),
-        ),
-        OutlinedButton.icon(
-          onPressed: running || picking ? null : () => start(savedOnly: true),
-          icon: const Icon(Icons.folder_open),
-          label: const Text('Open saved result'),
-        ),
-        if (status != null) ...[
           const SizedBox(height: 12),
-          if (running) const LinearProgressIndicator(),
-          const SizedBox(height: 8),
-          Text(
-            stages[(status!['step'] as int).clamp(0, stages.length - 1)],
-            style: const TextStyle(fontWeight: FontWeight.bold),
+          DropdownButtonFormField<int>(
+            initialValue: eventIndex,
+            isExpanded: true,
+            items: [
+              for (var i = 0; i < events.length; i++)
+                DropdownMenuItem(value: i, child: Text(events[i].$1)),
+            ],
+            onChanged: running
+                ? null
+                : (i) {
+                    if (i != null) chooseEvent(i);
+                  },
+            decoration: const InputDecoration(labelText: 'Past disaster'),
           ),
-          Text(
-            '${status!['message']}',
-            style: TextStyle(
-              color: status!['state'] == 'failed' ? Colors.red.shade800 : null,
-            ),
+          Text(events[eventIndex].$2),
+          const SizedBox(height: 12),
+          const Text(
+            'Analysis area',
+            style: TextStyle(fontWeight: FontWeight.bold),
           ),
-          if (status!['state'] == 'failed' && runId != null)
-            SelectableText('Run ID $runId'),
-        ],
-        if (problem != null)
-          Text(problem!, style: TextStyle(color: Colors.red.shade800)),
-        if (result != null) ...[
-          const Divider(height: 28),
-          Text('Result layers', style: Theme.of(context).textTheme.titleMedium),
+          const Text(
+            'The outlined area determines which imagery is fetched and where damage is assessed.',
+          ),
           Wrap(
-            spacing: 6,
+            spacing: 8,
             children: [
-              for (final item in layerNames.entries.where(
-                (entry) => (result!['features'] as List).any(
-                  (feature) => feature['properties']['kind'] == entry.key,
+              OutlinedButton.icon(
+                icon: const Icon(Icons.crop_free),
+                onPressed: running
+                    ? null
+                    : () => setState(() {
+                        picking = !picking;
+                        corner = null;
+                      }),
+                label: Text(
+                  picking ? 'Cancel selection' : 'Select region on map',
                 ),
-              ))
-                FilterChip(
-                  label: Text(item.value),
-                  selected: layers.contains(item.key),
-                  onSelected: (value) => setState(() {
-                    if (value) {
-                      layers.add(item.key);
-                    } else {
-                      layers.remove(item.key);
-                    }
-                    selection = null;
-                  }),
-                ),
+              ),
+              TextButton(
+                onPressed: running ? null : () => chooseEvent(eventIndex),
+                child: const Text('Reset preset'),
+              ),
             ],
           ),
-          if ((result!['summary'] as Json?)?.isEmpty ?? true)
-            const Text(
-              'Damage predictions are available. Severity is unavailable for this result.',
-            ),
-          for (final note in result!['notes'] as List? ?? []) Text('$note'),
-          if (result!['summary'] case final Json summary
-              when summary.isNotEmpty) ...[
-            const SizedBox(height: 14),
+          const SizedBox(height: 10),
+          const Text(
+            'Before and after imagery',
+            style: TextStyle(fontWeight: FontWeight.bold),
+          ),
+          Text(
+            eventIndex == 0
+                ? 'Verified Goalpara dates and area. Reset preset restores this setup.'
+                : 'Suggested windows. Imagery still needs to pass coverage and cloud checks.',
+          ),
+          const SizedBox(height: 8),
+          dateField(0, 'Before start'),
+          dateField(1, 'Before end'),
+          dateField(2, 'After start'),
+          dateField(3, 'After end'),
+          const SizedBox(height: 16),
+          FilledButton.icon(
+            onPressed: running || picking ? null : () => start(),
+            icon: const Icon(Icons.play_arrow),
+            label: const Text('Run assessment'),
+          ),
+          OutlinedButton.icon(
+            onPressed: running || picking ? null : () => start(savedOnly: true),
+            icon: const Icon(Icons.folder_open),
+            label: const Text('Open saved result'),
+          ),
+          if (status != null) ...[
+            const SizedBox(height: 12),
+            if (running) const LinearProgressIndicator(),
+            const SizedBox(height: 8),
             Text(
-              'Severity breakdown',
+              stages[(status!['step'] as int).clamp(0, stages.length - 1)],
+              style: const TextStyle(fontWeight: FontWeight.bold),
+            ),
+            Text(
+              '${status!['message']}',
+              style: TextStyle(
+                color: status!['state'] == 'failed'
+                    ? Colors.red.shade800
+                    : null,
+              ),
+            ),
+            if (status!['state'] == 'failed' && runId != null)
+              SelectableText('Run ID $runId'),
+          ],
+          if (problem != null)
+            Text(problem!, style: TextStyle(color: Colors.red.shade800)),
+          if (result != null) ...[
+            const Divider(height: 28),
+            Text(
+              'Result layers',
               style: Theme.of(context).textTheme.titleMedium,
             ),
+            if ((result!['features'] as List).any(
+              (feature) => feature['properties']['kind'] == 'road',
+            ))
+              OutlinedButton.icon(
+                onPressed: routeLoading
+                    ? null
+                    : choosingRoute
+                    ? cancelRouteSelection
+                    : beginRouteSelection,
+                icon: Icon(choosingRoute ? Icons.close : Icons.alt_route),
+                label: Text(
+                  choosingRoute ? 'Cancel route selection' : 'Plan safe route',
+                ),
+              ),
+            if (routeLoading) const LinearProgressIndicator(),
+            if (routeInfo case final Json info)
+              Text(
+                'Safe route • ${(info['distance_m'] as num).round()} m • '
+                '${info['road_segments']} road segments',
+              ),
+            if (routeProblem != null)
+              Text(routeProblem!, style: TextStyle(color: Colors.red.shade800)),
             Wrap(
-              spacing: 8,
-              runSpacing: 8,
+              spacing: 6,
               children: [
-                for (final (label, key) in [
-                  ('Critical', 'critical_severity_zones'),
-                  ('High', 'high_severity_zones'),
-                  ('Medium', 'moderate_severity_zones'),
-                  ('Low', 'low_severity_zones'),
-                  ('Minimal', 'minimal_severity_zones'),
-                ])
-                  Chip(
-                    avatar: Icon(
-                      Icons.circle,
-                      size: 12,
-                      color: color({
-                        'kind': 'severity',
-                        'severity_zone': label,
-                      }),
-                    ),
-                    label: Text('$label ${summary[key] ?? 0}'),
+                for (final item in layerNames.entries.where(
+                  (entry) => (result!['features'] as List).any(
+                    (feature) => feature['properties']['kind'] == entry.key,
+                  ),
+                ))
+                  FilterChip(
+                    label: Text(item.value),
+                    selected: layers.contains(item.key),
+                    onSelected: (value) => setState(() {
+                      if (value) {
+                        layers.add(item.key);
+                      } else {
+                        layers.remove(item.key);
+                      }
+                      selection = null;
+                    }),
                   ),
               ],
             ),
-            if (summary['blocked_road_segments'] != null)
-              Text(
-                'Modelled road restrictions • ${summary['blocked_road_segments']} links',
+            if ((result!['summary'] as Json?)?.isEmpty ?? true)
+              const Text(
+                'Damage predictions are available. Severity is unavailable for this result.',
               ),
+            for (final note in result!['notes'] as List? ?? []) Text('$note'),
+            if (legacyFootprintResult)
+              const Text(
+                'This saved map predates building-footprint alignment. Run a fresh assessment to apply the updated footprint resolver.',
+              ),
+            if (result!['summary'] case final Json summary
+                when summary.isNotEmpty) ...[
+              const SizedBox(height: 14),
+              Text(
+                'Severity breakdown',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final (label, key) in [
+                    ('Critical', 'critical_severity_zones'),
+                    ('High', 'high_severity_zones'),
+                    ('Medium', 'moderate_severity_zones'),
+                    ('Low', 'low_severity_zones'),
+                    ('Minimal', 'minimal_severity_zones'),
+                  ])
+                    Chip(
+                      avatar: Icon(
+                        Icons.circle,
+                        size: 12,
+                        color: color({
+                          'kind': 'severity',
+                          'severity_zone': label,
+                        }),
+                      ),
+                      label: Text('$label ${summary[key] ?? 0}'),
+                    ),
+                ],
+              ),
+              if (summary['blocked_road_segments'] != null)
+                Text(
+                  'Modelled road restrictions • ${summary['blocked_road_segments']} links',
+                ),
+            ],
+            if (selection case final Json properties)
+              featureDetails(properties),
           ],
-          if (selection case final Json properties) featureDetails(properties),
         ],
-      ],
-    ),
-  );
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) => Theme(

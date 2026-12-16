@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import logging
+from pathlib import Path
 from typing import Any
 
 import geopandas as gpd
 import numpy as np
-
 from app.gis.polygonizer import (
     DAMAGE_CLASSES,
     DAMAGE_SEVERITY,
@@ -15,6 +15,17 @@ from app.gis.polygonizer import (
 )
 
 logger = logging.getLogger(__name__)
+
+
+def damage_raster_bounds(tif_path: str | Path) -> tuple[float, float, float, float]:
+    """Return the complete GeoTIFF extent in WGS84 longitude/latitude order."""
+    import rasterio
+    from rasterio.warp import transform_bounds
+
+    with rasterio.open(tif_path) as source:
+        if source.crs is None:
+            raise ValueError(f"Damage raster has no coordinate reference system: {tif_path}")
+        return tuple(map(float, transform_bounds(source.crs, "EPSG:4326", *source.bounds)))
 
 
 def parse_damage_geotiff(tif_path: str, *, allow_empty: bool = False) -> gpd.GeoDataFrame:
@@ -83,15 +94,33 @@ def parse_damage_geotiff(tif_path: str, *, allow_empty: bool = False) -> gpd.Geo
 
 
 def classify_building_footprints(
-    buildings_path: str,
+    buildings_path: str | Path | gpd.GeoDataFrame,
     damage_gdf: gpd.GeoDataFrame,
+    *,
+    bounds: tuple[float, float, float, float] | None = None,
 ) -> gpd.GeoDataFrame:
     """Assign each building its dominant intersecting raster damage class."""
-    buildings = gpd.read_file(buildings_path)
+    buildings = buildings_path.copy() if isinstance(buildings_path, gpd.GeoDataFrame) else gpd.read_file(buildings_path)
     if buildings.crs is None:
         raise ValueError(f"Building footprints have no coordinate reference system: {buildings_path}")
+    if damage_gdf.crs is None:
+        raise ValueError("Damage polygons have no coordinate reference system.")
 
-    buildings = buildings.to_crs(4326).reset_index(drop=True)
+    damage_gdf = damage_gdf.to_crs(4326)
+    from app.gis.building_footprints import normalize_building_geometries
+
+    buildings = normalize_building_geometries(
+        buildings,
+        tuple(map(float, bounds or damage_gdf.total_bounds)),
+        source="building-footprint",
+    )
+    if buildings.empty:
+        return gpd.GeoDataFrame(
+            columns=["damage_class", "footprint", "geometry"],
+            geometry="geometry",
+            crs="EPSG:4326",
+        )
+
     metric_crs = buildings.estimate_utm_crs()
     if metric_crs is None:
         raise ValueError("Unable to determine a metric CRS for building damage classification.")
@@ -126,12 +155,14 @@ def classify_building_footprints(
             classes.append("unclassified")
 
     buildings["damage_class"] = classes
+    buildings["footprint"] = True
     return buildings
 
 
 __all__ = [
     "DAMAGE_CLASSES",
     "DAMAGE_SEVERITY",
+    "damage_raster_bounds",
     "parse_damage_geotiff",
     "classify_building_footprints",
     "convert_pixel_array_to_polygons",

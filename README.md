@@ -35,12 +35,15 @@ To run a fresh assessment, install the pipeline's dependencies and authenticate 
 python -m pip install uv
 cd pipeline_main
 python -m uv sync --locked --no-install-package gdal
-python -m uv pip install --python .\.venv\Scripts\python.exe osmnx
 .\.venv\Scripts\python.exe -c "import rasterio, geopandas, torch, ee, geemap, torchgeo, segmentation_models_pytorch, osmnx; print('Dependencies ready')"
 cd ..
 ```
 
 The explicit GDAL package is skipped on Windows because it requires a native build. Rasterio supplies the raster operations used by the assessment worker. If installing on another OS, create an appropriate Python environment and point `ASSESSMENT_PYTHON` at its interpreter.
+
+When no local building-footprint GeoJSON is configured, assessments query OpenStreetMap for building footprints inside the prediction raster bounds. Results are cached with the OSM data; if the query is unavailable or returns no polygon buildings, the map retains the model's raster-derived regions and labels them as such.
+
+Existing saved results are not rewritten automatically. The Flutter assessment screen flags results without footprint metadata; run a fresh assessment to apply footprint alignment. OSM coverage and service availability still determine whether footprint outlines can be supplied for a particular area.
 
 Create an Earth Engine-enabled Google Cloud project using your own account. Register the project for Earth Engine and authenticate:
 
@@ -54,6 +57,8 @@ Run the server from the same PowerShell window so it inherits these variables. C
 
 Optional variables:
 - `ASSESSMENT_LOCAL_DATA`: local directory (or OS-separated directories) containing compatible satellite GeoTIFFs. The published imagery cache is searched automatically.
+- `OVERTURE_BUILDINGS_PATH`: optional local building-footprint GeoJSON; otherwise footprints are queried from OpenStreetMap for the active raster bounds.
+- `OSMNX_CACHE_DIR`: optional cache directory for OpenStreetMap roads, facilities and building footprints.
 - `POPULATION_RASTER_PATH`: a compatible population-density raster.
 - `ASSESSMENT_MAIN`: path to another compatible checkout of the Main pipeline if needed.
 
@@ -81,6 +86,18 @@ flutter run -d chrome --web-port 8091
 ```
 
 Open http://localhost:8091. Select a preset and choose **Open saved result** or **Run assessment**. The default API address is http://127.0.0.1:8090. The website and Flutter can be used separately, but avoid starting simultaneous inference jobs.
+
+After a result loads, choose **Plan safe route**, then tap a start point and destination on the map. The route uses the selected assessment's road layer, avoids blocked links, and prefers lower-risk roads. Older saved maps can be routed if they contain roads, but their damage outlines are not refreshed automatically.
+
+The separate Main FastAPI router can be hosted for direct API use. To initialize it from a raster on startup, set `DAMAGE_RASTER_DIR` to its parent folder and `INITIAL_DAMAGE_RASTER` to its filename, then run:
+
+```powershell
+cd pipeline_main
+$env:PYTHONPATH = (Resolve-Path .\backend).Path
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --app-dir backend --port 8093
+```
+
+Without `INITIAL_DAMAGE_RASTER`, call `POST /api/v1/reload-damage-map` before using the routing endpoints.
 
 ## 6. Files and local data
 

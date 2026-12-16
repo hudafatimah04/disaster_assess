@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
@@ -86,7 +86,7 @@ class _WorkspaceState extends State<Workspace> {
     final uri = Uri.parse('$api/$path');
     final headers = {
       if (body != null) 'Content-Type': 'application/json',
-      if (rescuerCode != null) 'X-Rescuer-Code': rescuerCode!,
+      'X-Rescuer-Code': ?rescuerCode,
     };
     final response =
         await (body == null
@@ -98,8 +98,9 @@ class _WorkspaceState extends State<Workspace> {
                   ))
             .timeout(const Duration(seconds: 20));
     final result = jsonDecode(response.body) as Data;
-    if (response.statusCode >= 400)
+    if (response.statusCode >= 400) {
       throw Exception(result['error'] ?? 'Request failed');
+    }
     return result;
   }
 
@@ -135,8 +136,9 @@ class _WorkspaceState extends State<Workspace> {
       });
       if (changed && routeOrigin != null) await updateRoute();
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         setState(() => failure = 'Shared map unavailable. Retrying…');
+      }
     } finally {
       refreshing = false;
     }
@@ -156,8 +158,9 @@ class _WorkspaceState extends State<Workspace> {
   }
 
   void message(String text) {
-    if (mounted)
+    if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+    }
   }
 
   Future<void> sendSos() async {
@@ -200,11 +203,12 @@ class _WorkspaceState extends State<Workspace> {
         'sos',
         body: {'origin': coords(origin), 'note': note},
       );
-      if (mounted)
+      if (mounted) {
         setState(() {
           sosId = response['id'];
           sosStatus = response['status'];
         });
+      }
     });
   }
 
@@ -281,8 +285,9 @@ class _WorkspaceState extends State<Workspace> {
               if (p.latitude < 26.174 ||
                   p.latitude > 26.188 ||
                   p.longitude < 90.615 ||
-                  p.longitude > 90.630)
+                  p.longitude > 90.630) {
                 return;
+              }
               setState(() {
                 userPin = p;
                 selected = null;
@@ -302,7 +307,7 @@ class _WorkspaceState extends State<Workspace> {
             GestureDetector(
               onTap: () {
                 final values = hit.value?.hitValues;
-                if (values != null && values.isNotEmpty)
+                if (values != null && values.isNotEmpty) {
                   setState(() {
                     selected = values.first;
                     if (selected?['kind'] == 'building') {
@@ -314,6 +319,7 @@ class _WorkspaceState extends State<Workspace> {
                       };
                     }
                   });
+                }
               },
               child: PolygonLayer<Data>(
                 hitNotifier: hit,
@@ -344,10 +350,11 @@ class _WorkspaceState extends State<Workspace> {
               GestureDetector(
                 onTap: () {
                   final values = roadHit.value?.hitValues;
-                  if (values != null && values.isNotEmpty)
+                  if (values != null && values.isNotEmpty) {
                     setState(
                       () => selected = {...values.first, 'kind': 'road'},
                     );
+                  }
                 },
                 child: PolylineLayer<Data>(
                   hitNotifier: roadHit,
@@ -492,8 +499,9 @@ class _WorkspaceState extends State<Workspace> {
               final road = rows(state['roads'])
                   .where((r) => r['id'] == firstRouteRoad)
                   .firstOrNull;
-              if (road != null)
+              if (road != null) {
                 setState(() => selected = {...road, 'kind': 'road'});
+              }
             },
             child: const Text('Inspect first segment of route'),
           ),

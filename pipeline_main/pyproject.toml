@@ -36,6 +36,9 @@ dependencies = [
     "phidown>=0.1.26",
     "dask>=2026.3.0",
     "torchgeo==0.7.0",
+    "osmnx>=2.0.0",
+    "fastapi>=0.168.1",
+    "uvicorn>=0.57.0",
 ]
 
 [dependency-groups]

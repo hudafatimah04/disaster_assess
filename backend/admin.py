@@ -4,9 +4,12 @@ import os
 import subprocess
 import sys
 import threading
+import time
 from datetime import date
 from pathlib import Path
 from uuid import UUID, uuid4
+
+from live_routing import calculate_safe_route
 
 ROOT = Path(__file__).resolve().parent
 RUNS = ROOT / "assessment_runs"
@@ -19,9 +22,19 @@ ACTIVE = set()
 
 
 def save(path, value):
-    staging = path.with_suffix(".tmp")
-    staging.write_text(json.dumps(value, allow_nan=False), encoding="utf-8")
-    staging.replace(path)
+    staging = path.with_name(f"{path.stem}.{uuid4().hex}.tmp")
+    try:
+        staging.write_text(json.dumps(value, allow_nan=False), encoding="utf-8")
+        for attempt in range(5):
+            try:
+                staging.replace(path)
+                break
+            except PermissionError:
+                if attempt == 4:
+                    raise
+                time.sleep(0.1 * (2 ** attempt))
+    finally:
+        staging.unlink(missing_ok=True)
 
 
 def read(path):
@@ -107,6 +120,26 @@ def start(payload):
     return {"id": folder.name}
 
 
+def route_assessment(assessment_id, payload):
+    run_id = UUID(assessment_id).hex
+    folder = RUNS / run_id
+    if not (folder / "status.json").is_file():
+        folder = SAVED / run_id
+    status_path = folder / "status.json"
+    map_path = folder / "map.geojson"
+    if not status_path.is_file() or not map_path.is_file():
+        raise FileNotFoundError("Assessment or map result not found.")
+    if read(status_path).get("state") != "complete":
+        raise ValueError("Routes are available only for completed assessments.")
+    if not isinstance(payload, dict):
+        raise ValueError("Send origin and destination coordinates.")
+    return calculate_safe_route(
+        read(map_path),
+        payload.get("origin"),
+        payload.get("destination"),
+    )
+
+
 def dispatch(handler, path, payload):
     if handler.client_address[0] not in ("127.0.0.1", "::1"):
         raise PermissionError("The administrator runner is available on this computer only.")
@@ -118,8 +151,24 @@ def dispatch(handler, path, payload):
     if path == "/admin/assessments" and handler.command == "POST":
         handler.send_json(start(payload), 202)
         return
+    parts = path.strip("/").split("/")
+    if (
+        handler.command == "POST"
+        and len(parts) == 4
+        and parts[0] == "admin"
+        and parts[1] == "assessments"
+        and parts[3] == "route"
+    ):
+        try:
+            result = route_assessment(parts[2], payload)
+        except FileNotFoundError as error:
+            handler.send_json({"error": str(error)}, 404)
+        except (ValueError, KeyError, TypeError) as error:
+            handler.send_json({"error": str(error)}, 400)
+        else:
+            handler.send_json(result, 200 if result["status"] == "SUCCESS" else 422)
+        return
     if handler.command == "GET" and path.startswith("/admin/assessments/"):
-        parts = path.strip("/").split("/")
         folder = RUNS / UUID(parts[2]).hex
         if not (folder / "status.json").is_file():
             folder = SAVED / folder.name

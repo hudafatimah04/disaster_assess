@@ -14,22 +14,18 @@ try:
 except ImportError:
     ox = None
 
-from fastapi import APIRouter, HTTPException, Query
-from fastapi.responses import FileResponse, HTMLResponse
-from pydantic import BaseModel, field_validator
-from shapely.geometry import mapping
-
 from app.engine.severity_engine import (
-    SeverityAssessmentEngine,
     ZONE_CRITICAL,
     ZONE_HIGH,
-    ZONE_MEDIUM,
     ZONE_LOW,
+    ZONE_MEDIUM,
     ZONE_MINIMAL,
+    SeverityAssessmentEngine,
 )
+from app.gis.building_footprints import resolve_building_damage
 from app.gis.polygonizer import convert_pixel_array_to_polygons
 from app.gis.population import PopulationDataProvider
-from app.gis.raster_parser import classify_building_footprints, parse_damage_geotiff
+from app.gis.raster_parser import damage_raster_bounds, parse_damage_geotiff
 from app.gis.spatial_analytics import (
     aggregate_damage_grid,
     apply_infrastructure_criticality,
@@ -39,6 +35,10 @@ from app.gis.spatial_analytics import (
 from app.routing.road_risk_updater import extract_graph_edges_as_gdf
 from app.routing.router import DisasterRouter
 from app.routing.spatial_integration import apply_risk_aware_penalties
+from fastapi import APIRouter, HTTPException, Query
+from fastapi.responses import FileResponse, HTMLResponse
+from pydantic import BaseModel, field_validator
+from shapely.geometry import mapping
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -63,7 +63,26 @@ def init_state(
     buildings_gdf_inst=None,
     critical_infrastructure_gdf_inst=None,
     severity_engine_inst=None,
+    *,
+    resolve_buildings=True,
+    damage_bounds=None,
 ):
+    if (
+        resolve_buildings
+        and buildings_gdf_inst is None
+        and damage_gdf_inst is not None
+        and not damage_gdf_inst.empty
+    ):
+        buildings_gdf_inst, source = _resolve_buildings_for_damage(
+            damage_gdf_inst,
+            bounds=damage_bounds,
+            cache_dir=getattr(router_inst, "cache_dir", None),
+        )
+        if buildings_gdf_inst is None:
+            logger.warning("No building footprints available during state initialization; using raster regions.")
+        else:
+            logger.info("Resolved %s building footprints during state initialization from %s.", len(buildings_gdf_inst), source)
+
     with _app_state_lock:
         engine = severity_engine_inst or app_state.get("severity_engine") or SeverityAssessmentEngine()
         latest = None
@@ -115,6 +134,26 @@ def _resolve_damage_raster_path(tif_path: str) -> Path:
     if not resolved_path.is_file():
         raise HTTPException(status_code=404, detail="Damage GeoTIFF file was not found.")
     return resolved_path
+
+
+def _resolve_buildings_for_damage(damage_gdf, *, bounds=None, cache_dir=None):
+    buildings_path = Path(
+        os.environ.get(
+            "OVERTURE_BUILDINGS_PATH",
+            BACKEND_DIR / "data" / "overture_buildings.geojson",
+        )
+    ).expanduser()
+    cache_dir = cache_dir or os.environ.get(
+        "OSMNX_CACHE_DIR",
+        str(BACKEND_DIR / "cache" / "osmnx"),
+    )
+    return resolve_building_damage(
+        damage_gdf,
+        bounds=bounds,
+        local_path=buildings_path,
+        cache_dir=cache_dir,
+        cache_ttl_hours=float(os.environ.get("OSMNX_CACHE_TTL_HOURS", "24")),
+    )
 
 
 def _active_damage_summary(state):
@@ -361,7 +400,7 @@ def reload_damage_map(req: ReloadDamageMapRequest):
             raise ValueError("The GeoTIFF contains no classified damage features.")
         if damage_gdf.crs is None:
             raise ValueError("The parsed damage layer has no coordinate reference system.")
-        bounds = tuple(float(value) for value in damage_gdf.total_bounds)
+        bounds = damage_raster_bounds(tif_path)
         if len(bounds) != 4 or not all(math.isfinite(value) for value in bounds):
             raise ValueError("The parsed damage layer has invalid geographic bounds.")
     except Exception as error:
@@ -369,25 +408,6 @@ def reload_damage_map(req: ReloadDamageMapRequest):
         raise HTTPException(
             status_code=422,
             detail="Unable to parse the damage GeoTIFF or extract valid map bounds.",
-        ) from error
-
-    buildings_path = Path(
-        os.environ.get(
-            "OVERTURE_BUILDINGS_PATH",
-            BACKEND_DIR / "data" / "overture_buildings.geojson",
-        )
-    ).expanduser()
-    try:
-        buildings_gdf = (
-            classify_building_footprints(str(buildings_path), damage_gdf)
-            if buildings_path.is_file()
-            else None
-        )
-    except Exception as error:
-        logger.exception("Unable to classify building footprints against reloaded damage.")
-        raise HTTPException(
-            status_code=422,
-            detail="Unable to classify building footprints for the new damage map.",
         ) from error
 
     try:
@@ -407,7 +427,32 @@ def reload_damage_map(req: ReloadDamageMapRequest):
         ) from error
 
     try:
-        blocked_road_segments = apply_risk_aware_penalties(router_inst, damage_gdf)
+        buildings_gdf, footprint_source = _resolve_buildings_for_damage(
+            damage_gdf,
+            bounds=bounds,
+            cache_dir=router_inst.cache_dir,
+        )
+        if buildings_gdf is None:
+            logger.warning("No building footprints available for %s; retaining raster damage regions.", tif_path.name)
+        else:
+            logger.info(
+                "Resolved %s building footprints for %s from %s.",
+                len(buildings_gdf),
+                tif_path.name,
+                footprint_source,
+            )
+    except Exception as error:
+        logger.exception("Unable to resolve building footprints for reloaded damage.")
+        raise HTTPException(
+            status_code=422,
+            detail="Unable to resolve building footprints for the new damage map.",
+        ) from error
+
+    try:
+        blocked_road_segments = apply_risk_aware_penalties(
+            router_inst,
+            buildings_gdf if buildings_gdf is not None else damage_gdf,
+        )
     except Exception as error:
         logger.exception("Unable to apply road-risk penalties for reloaded damage map.")
         raise HTTPException(
@@ -423,6 +468,7 @@ def reload_damage_map(req: ReloadDamageMapRequest):
         map_center,
         buildings_gdf,
         router_inst.critical_infrastructure,
+        resolve_buildings=False,
     )
     logger.info(
         "Reloaded damage map %s: %s features, %s blocked road segments.",
