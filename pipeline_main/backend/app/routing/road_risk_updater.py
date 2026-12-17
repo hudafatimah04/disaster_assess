@@ -243,7 +243,7 @@ def update_road_weights_dynamically(
         other_sindex = edges_metric.sindex
         for _, row in other_damage.iterrows():
             damage_cls = row.get("damage_class", "damaged")
-            weight_bonus = DAMAGE_WEIGHTS.get(damage_cls, 1.0)
+            weight_bonus = DAMAGE_WEIGHTS.get(damage_cls, 0.0)
             if weight_bonus <= 0:
                 continue
 

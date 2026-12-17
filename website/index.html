@@ -13,12 +13,19 @@
 <header><div class="brand"><span class="mark" aria-hidden="true"></span><h1>Disaster Assessment Studio</h1></div><span class="header-note">Historical assessments</span></header>
 <main>
   <section class="map-area" aria-label="Assessment map">
+    <div class="map-canvas">
     <div id="map"></div>
-    <div class="map-tag"><span></span><strong>Satellite basemap</strong><label class="place-label-toggle"><input type="checkbox" id="place-labels" checked disabled> Place names</label></div>
+    <div class="map-tag"><span></span><select id="basemap" aria-label="Basemap" disabled><option value="satellite">Satellite</option><option value="osm">OpenStreetMap</option></select><label class="place-label-toggle"><input type="checkbox" id="place-labels" checked disabled> Place names</label></div>
     <p id="map-message" hidden role="status"></p>
-    <div class="legend" aria-label="Map legend"><span><i style="--dot:#80dcff"></i>Selected area</span><span id="coverage-key" hidden><i style="--dot:#bd9aff"></i>Assessed coverage</span><span data-legend-layer="damage" hidden><i style="--dot:#16a6df"></i>Predicted intact</span><span data-legend-layer="damage" hidden><i style="--dot:#ee414e"></i>Predicted damaged</span><span data-legend-layer="debris" hidden><i style="--dot:#ffbc62"></i>Estimated debris</span></div>
+    <div class="legend" aria-label="Map legend"><span><i style="--dot:#80dcff"></i>Selected area</span><span id="coverage-key" hidden><i style="--dot:#bd9aff"></i>Assessed coverage</span><span data-legend-layer="damage" hidden><i style="--dot:#16a6df"></i>Predicted intact</span><span data-legend-layer="damage" hidden><i style="--dot:#ee414e"></i>Damaged</span><span id="unclassified-key" hidden><i style="--dot:#9ca3af"></i>Unclassified</span><span data-legend-layer="debris" hidden><i style="--dot:#ffbc62"></i>Estimated debris</span><span data-legend-layer="road" hidden><i style="--dot:#ff547b"></i>Solid red: restriction · Dashed red: caution</span></div>
+    </div>
   </section>
   <aside>
+    <section id="feature-report" hidden>
+      <div class="section-title"><h2>Map report</h2><button id="back-to-assessment">Back to assessment</button></div>
+      <div id="inspection" class="inspection" aria-live="polite"></div>
+    </section>
+    <div id="assessment-controls">
     <form id="form">
       <p class="label">Incident</p>
       <label class="sr-only" for="event">Historical incident</label><select id="event"></select>
@@ -33,16 +40,34 @@
       <div class="row actions"><button id="run" type="submit" class="primary">Run assessment</button><button id="saved" type="button">Open saved result</button></div>
     </form>
     <section id="status" aria-live="polite" hidden><strong id="step"></strong><progress id="progress" max="8" value="0"></progress><p id="message"></p></section>
+      <section id="optical" hidden>
+        <h2 id="optical-title">Optical imagery</h2>
+        <div id="optical-controls" class="layers"></div>
+        <div id="optical-images"></div>
+      </section>
     <section id="results" hidden>
       <div class="section-title"><h2>Assessment results</h2><button id="fit" class="quiet">Fit coverage</button></div>
-      <div id="metrics" class="metrics"></div>
+      <p id="classification-note" class="muted" hidden>Gray buildings are unclassified. Saved scores and totals still use the assessment labels.</p>
       <div id="layers" class="layers"></div>
-      <p class="muted">Colored shapes trace the AI predictions. Facilities show mapped infrastructure used for severity context.</p>
       <div id="notes"></div>
-      <div id="inspection" class="inspection" aria-live="polite">Select a map feature to inspect it.</div>
+      <details>
+        <summary>Display options</summary>
+        <label><input type="checkbox" id="unclassified-as-damaged" checked style="width: auto"> Show unclassified as damaged</label>
+      </details>
     </section>
     <details id="imagery" hidden><summary>Cached source imagery</summary><ul id="images"></ul></details>
+    </div>
+    <section id="map-summary" hidden aria-label="Assessment totals">
+      <h2>Assessment totals</h2>
+      <div id="metrics" class="metrics"></div>
+      <div id="zone-breakdown"></div>
+    </section>
   </aside>
 </main>
+<dialog id="optical-viewer" aria-labelledby="optical-viewer-caption">
+  <form method="dialog"><button autofocus>Close</button></form>
+  <img id="optical-viewer-image" alt="">
+  <p id="optical-viewer-caption"></p>
+</dialog>
 </body>
 </html>

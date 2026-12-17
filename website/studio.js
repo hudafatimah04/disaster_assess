@@ -7,12 +7,12 @@ const stages = ["Check setup", "Discover local imagery", "Acquire imagery", "Ali
 const empty = {type: "FeatureCollection", features: []};
 const groups = {
   severity: ["Severity", ["severity-fill", "severity-edge"]],
-  damage: ["AI damage", ["damage-fill", "damage-edge"]],
-  debris: ["Debris", ["debris-glow", "debris-fill", "debris-edge"]],
-  road: ["Roads", ["roads"]],
-  facility: ["Facilities", ["facilities-fill", "facilities-edge", "facility-points"]]
+  damage: ["Building damage", ["damage-fill", "damage-edge"]],
+  debris: ["Debris", ["debris-fill", "debris-edge"]],
+  road: ["Roads", ["roads", "roads-caution"]],
+  facility: ["Essential facilities", ["facilities-fill", "facilities-edge", "facility-points", "facility-labels"]]
 };
-const interactive = ["debris-fill", "damage-fill", "facility-points", "facilities-fill", "roads", "severity-fill"];
+const interactive = ["debris-fill", "damage-fill", "facility-labels", "facility-points", "facilities-fill", "roads", "roads-caution", "severity-fill"];
 let map, presets, preset, bounds, coverage, result, picking = false, corner, busy = false;
 const visible = new Set(["damage"]);
 
@@ -73,15 +73,20 @@ function setupMap() {
   map = new maplibregl.Map({
     container: "map", center: [(bounds[0]+bounds[2])/2,(bounds[1]+bounds[3])/2], zoom: 12,
     maxZoom: 19, pitchWithRotate: false, dragRotate: false,
-    style: {version: 8, sources: {
+    style: {version: 8, glyphs: "https://fonts.openmaptiles.org/{fontstack}/{range}.pbf", sources: {
       imagery: {type: "raster", tiles: ["https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"],
         tileSize: 256, maxzoom: 19, attribution: "Imagery: Esri, Maxar, Earthstar Geographics, GIS User Community"}
       ,
+      osm: {type: "raster", tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],
+        tileSize: 256, maxzoom: 19, attribution: '<a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>'},
       places: {type: "raster",
         tiles: ["https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}"],
         tileSize: 256, maxzoom: 16, attribution: "Place names: Esri, DeLorme, AND"
       }
-    }, layers: [{id: "imagery", type: "raster", source: "imagery", paint: {"raster-brightness-max": 0.86}}]}
+    }, layers: [
+      {id: "imagery", type: "raster", source: "imagery", paint: {"raster-brightness-max": 0.86}},
+      {id: "osm", type: "raster", source: "osm", layout: {visibility: "none"}}
+    ]}
   });
   map.addControl(new maplibregl.NavigationControl({showCompass:false}), "top-right");
   map.addControl(new maplibregl.ScaleControl({unit:"metric"}));
@@ -94,16 +99,18 @@ function setupMap() {
     const layer = (id,type,source,paint,filter) => map.addLayer({id,type,source,paint,...(filter ? {filter} : {})});
     const severity = ["match", ["get","severity_zone"], "CRITICAL","#ff346b","HIGH","#ff6c67",
       "MEDIUM","#ffc063","LOW","#35d9bd","#62a4ba"];
-    const damage = ["match", ["get","damage_class"],"intact","#16a6df","no-damage","#16a6df","damaged","#ee414e","#b4beca"];
+    const damage = damageColor();
     layer("severity-fill","fill","features",{"fill-color":severity,"fill-opacity":["match",["get","severity_zone"],"MINIMAL",0.035,"LOW",0.09,0.22]},kind("severity"));
     layer("severity-edge","line","features",{"line-color":severity,"line-opacity":0.32,"line-width":1},kind("severity"));
     layer("damage-fill","fill","features",{"fill-color":damage,"fill-opacity":0.84},kind("damage"));
     layer("damage-edge","line","features",{"line-color":damage,"line-width":0.7},kind("damage"));
-    layer("debris-glow","line","features",{"line-color":"#ff9a37","line-width":5,"line-blur":3,"line-opacity":0.28},kind("debris"));
     layer("debris-fill","fill","features",{"fill-color":"#ff9a37","fill-opacity":0.10},kind("debris"));
     layer("debris-edge","line","features",{"line-color":"#ffd682","line-width":1.3},kind("debris"));
+    const caution = ["all", kind("road"), ["==", ["get","damage_proximity"], true],
+      ["!=", ["get","is_blocked"], true]];
+    layer("roads-caution","line","features",{"line-color":"#ff547b","line-width":2.5,"line-dasharray":[2,2]},caution);
     layer("roads","line","features",{"line-color":["case",["==",["get","is_blocked"],true],"#ff547b","#91bad6"],
-      "line-width":["case",["==",["get","is_blocked"],true],3,1.3]},kind("road"));
+      "line-width":["case",["==",["get","is_blocked"],true],3,1.3]},["all",kind("road"),["!",caution]]);
     layer("facilities-fill","fill","features",{"fill-color":"#a6a6ff","fill-opacity":0.36},["all",kind("facility"),polygon]);
     layer("facilities-edge","line","features",{"line-color":"#b9baff","line-width":2},["all",kind("facility"),polygon]);
     const icon = document.createElement("canvas");
@@ -124,16 +131,31 @@ function setupMap() {
     map.addLayer({id:"facility-points",type:"symbol",source:"features",
       filter:["all",kind("facility"),point],
       layout:{"icon-image":"facility-pin","icon-anchor":"bottom","icon-allow-overlap":true}});
+    map.addLayer({
+      id: "facility-labels",
+      type: "symbol",
+      source: "features",
+      filter: kind("facility"),
+      layout: {
+        "text-field": ["case",
+          ["==", ["coalesce", ["get", "name"], ""], ""],
+          ["coalesce", ["get", "facility_type"], "Essential facility"],
+          ["concat", ["coalesce", ["get", "facility_type"], "Essential facility"], "\n", ["get", "name"]]
+        ],
+        "text-font": ["Open Sans Regular"],
+        "text-size": 12,
+        "text-max-width": 18,
+        "text-offset": [0, 0.4],
+        "text-anchor": "top"
+      },
+      paint: {"text-color": "#f3f0ff", "text-halo-color": "#16132c", "text-halo-width": 2}
+    });
     layer("selected-region","line","area",{"line-color":"#80dcff","line-width":2,"line-dasharray":[3,2]});
     layer("assessed-coverage","line","coverage",{"line-color":"#bd9aff","line-width":2.5});
     map.addLayer({id: "place-labels", type: "raster", source: "places"});
-    const labels = $("place-labels");
-    labels.disabled = false;
-    const updateLabels = () => map.setLayoutProperty(
-      "place-labels", "visibility", labels.checked ? "visible" : "none"
-    );
-    labels.addEventListener("change", updateLabels);
-    updateLabels();
+    $("basemap").disabled = false;
+    $("basemap").addEventListener("change", displayLayers);
+    $("place-labels").addEventListener("change", displayLayers);
     drawBounds();
     fit(bounds);
     map.getSource("features").setData(result ?? empty);
@@ -179,18 +201,21 @@ function mapClick(event) {
   const layers = interactive.filter((id) => map.getLayoutProperty(id,"visibility") !== "none");
   if (!layers.length) return;
   const hits = map.queryRenderedFeatures(event.point, {layers});
-  const priority = ["facility","damage","road","severity","debris"];
+  const priority = ["facility","severity","damage","road","debris"];
   const props = priority.map((kind) => hits.find((f) => f.properties.kind === kind)).find(Boolean)?.properties;
   if (!props) return;
+  showFeatureReport(true);
   const details = $("inspection");
   const title = document.createElement("strong");
   const text = {
     severity: [props.severity_zone + " severity", "Score " + props.severity_score,
-      "Predicted structures: " + props.total_buildings, "Road access: " + props.isolation_status],
-    damage: ["Model-predicted structure", props.damage_class],
+      "Damaged structures: " + (props.damaged_building_count ?? "Unavailable"), "Road access: " + props.isolation_status,
+      "Building damage sets the score. Restricted road access and damage overlapping essential facilities can raise it."],
+    damage: ["Building damage", isUnclassified(props)
+      ? ($("unclassified-as-damaged").checked ? "damaged" : "unclassified") : props.damage_class],
     debris: ["Estimated debris", "Buffer radius: " + Math.round(props.scatter_radius_m) + " m"],
-    road: ["Road", props.is_blocked ? "Modeled restriction" : "No modeled restriction"],
-    facility: ["Mapped facility", props.name || props.amenity || props.power || "Infrastructure"]
+    road: ["Road", props.is_blocked ? "Modeled restriction" : props.damage_proximity ? "Caution near damaged buildings" : "No modeled restriction"],
+    facility: [props.name || props.facility_type, props.facility_type, props.damage_overlap ? "Overlaps classified damage" : "Mapped facility"]
   }[props.kind];
   title.textContent = text[0];
   details.replaceChildren(title, ...text.slice(1).map((value) => {
@@ -198,14 +223,47 @@ function mapClick(event) {
   }));
 }
 
+function isUnclassified(properties) {
+  return properties.model_damage_class === "unclassified" || properties.damage_class === "unclassified";
+}
+
+function damageColor() {
+  const unknown = ["any", ["==", ["get","model_damage_class"], "unclassified"],
+    ["==", ["get","damage_class"], "unclassified"]];
+  return ["case", unknown, $("unclassified-as-damaged").checked ? "#ee414e" : "#9ca3af",
+    ["match", ["get","damage_class"], ["intact","no-damage"],"#16a6df",
+      ["damaged","minor-damage","major-damage","destroyed"],"#ee414e","#b4beca"]];
+}
+
 function displayLayers() {
+  const streetMap = $("basemap").value === "osm";
+  const facilitiesShown = Boolean(result) && visible.has("facility");
+  const placeNames = $("place-labels");
+  if (map?.getLayer("place-labels")) {
+    placeNames.disabled = streetMap || facilitiesShown;
+    map.setLayoutProperty("imagery", "visibility", streetMap ? "none" : "visible");
+    map.setLayoutProperty("osm", "visibility", streetMap ? "visible" : "none");
+    map.setLayoutProperty("place-labels", "visibility",
+      !placeNames.disabled && placeNames.checked ? "visible" : "none");
+  }
+  const gray = !$("unclassified-as-damaged").checked;
+  $("classification-note").hidden = !gray;
+  $("unclassified-key").hidden = !gray || !result || !visible.has("damage");
+  for (const [id, property] of [["damage-fill", "fill-color"], ["damage-edge", "line-color"]]) {
+    if (map?.getLayer(id)) map.setPaintProperty(id, property, damageColor());
+  }
   for (const item of document.querySelectorAll("[data-legend-layer]")) {
     item.hidden = !result || !visible.has(item.dataset.legendLayer);
   }
   $("coverage-key").hidden = !coverage;
   $("layers").replaceChildren(...Object.entries(groups).map(([key,[label,ids]]) => {
     const active = visible.has(key);
-    for (const id of ids) if (map?.getLayer(id)) map.setLayoutProperty(id,"visibility",active ? "visible" : "none");
+    for (const id of ids) {
+      if (map?.getLayer(id)) {
+        const show = active && (id !== "facility-labels" || !streetMap);
+        map.setLayoutProperty(id, "visibility", show ? "visible" : "none");
+      }
+    }
     const button = document.createElement("button");
     button.textContent = label;
     button.setAttribute("aria-pressed", String(active));
@@ -214,7 +272,16 @@ function displayLayers() {
   }));
 }
 
+function showFeatureReport(open) {
+  $("assessment-controls").hidden = open;
+  $("feature-report").hidden = !open;
+  if (open) $("feature-report").scrollIntoView({block: "nearest"});
+}
+
 function clearResult() {
+  configureOptical(preset?.reference_previews ?? {});
+  showFeatureReport(false);
+  $("map-summary").hidden = true;
   result = undefined;
   coverage = undefined;
   $("results").hidden = true;
@@ -223,7 +290,7 @@ function clearResult() {
   map?.getSource("coverage")?.setData(empty);
 }
 
-function showResult(data) {
+function showResult(data, assetBase) {
   result = data;
   coverage = data.bbox;
   map?.getSource("features")?.setData(data);
@@ -231,11 +298,20 @@ function showResult(data) {
   displayLayers();
   $("results").hidden = false;
   $("fit").disabled = !coverage;
-  $("inspection").textContent = "Select a map feature to inspect it.";
+  $("map-summary").hidden = !data.summary?.total_grid_cells_assessed;
+  map?.resize();
   const summary = data.summary ?? {};
-  const entries = [["Cells assessed",summary.total_grid_cells_assessed],
-    ["Medium or higher",(summary.moderate_severity_zones ?? 0)+(summary.high_severity_zones ?? 0)+(summary.critical_severity_zones ?? 0)],
-    ["Debris estimates",summary.debris_scatter_zones_generated]];
+  const entries = [["Peak severity",summary.peak_severity], ["Buildings damaged",summary.damaged_structures_count],
+    ["Buildings intact",summary.intact_structures_count], ["Restricted road links",summary.blocked_road_segments],
+    ["Caution road links",summary.caution_road_segments], ["Estimated debris zones",summary.debris_scatter_zones_generated],
+    ["Essential facilities",summary.essential_facilities_count], ["Facilities overlapping damage",summary.essential_facilities_with_damage_overlap]];
+  const zones = [["Critical","critical"],["High","high"],["Medium","moderate"],["Low","low"],["Minimal","minimal"]];
+  $("zone-breakdown").replaceChildren(...(summary.total_grid_cells_assessed ? zones.map(([label, key]) => {
+    const item = document.createElement("span");
+    item.textContent = label + " " + (summary[key + "_severity_zones"] ?? 0);
+    return item;
+  }) : []));
+  configureOptical(preset.reference_previews ?? data.optical_previews ?? {}, assetBase);
   $("metrics").replaceChildren(...(data.summary ? entries.map(([label,value]) => {
     const card = document.createElement("div"); card.className = "metric";
     const amount = document.createElement("strong"); amount.textContent = value ?? "—";
@@ -275,8 +351,10 @@ async function assess(savedOnly) {
   let stage = "Assessment";
   try {
     if (savedOnly && preset.run && exactPreset()) {
-      showResult(await request("/saved/" + preset.key + "/map.geojson"));
-      showStatus("Saved result", "Loaded from disk. Run " + preset.run);
+      const base = "/saved/" + preset.key;
+      showResult(await request(base + "/map.geojson"), base);
+      showStatus(preset.partial ? "Saved AI damage only" : "Saved result",
+        (preset.partial ? "Roads were unavailable, so severity and routing did not finish. Run " : "Loaded from disk. Run ") + preset.run);
       return;
     }
     showStatus(savedOnly ? "Finding saved result" : "Starting assessment", "", 0);
@@ -286,12 +364,12 @@ async function assess(savedOnly) {
       const status = await request(endpoint);
       stage = stages[status.step] ?? "Assessment";
       if (status.state === "complete") {
-        showResult(await request(endpoint + "/map"));
+        showResult(await request(endpoint + "/map"), endpoint);
         showStatus(savedOnly ? "Saved result" : "Assessment complete", "Run " + run.id, 8);
         break;
       }
       if (status.state === "failed") {
-        try { showResult(await request(endpoint + "/map")); } catch { /* No partial map was published. */ }
+        try { showResult(await request(endpoint + "/map"), endpoint); } catch { /* No partial map was published. */ }
         throw new Error(status.message + " Run " + run.id);
       }
       showStatus(stage,status.message,status.step);
@@ -305,6 +383,45 @@ async function assess(savedOnly) {
   }
 }
 
+function configureOptical(previews, base) {
+  const phases = Object.keys(previews);
+  $("optical").hidden = !phases.length || (!base && !phases.every((phase) => previews[phase].url));
+  $("optical-title").textContent = preset?.reference_previews || phases.some((phase) => previews[phase].path) ? "Reference imagery" : "Optical imagery";
+  $("optical-images").replaceChildren();
+  if ($("optical").hidden) return;
+  $("optical-controls").replaceChildren(...[...phases, ...(phases.length === 2 ? ["compare"] : [])].map((mode) => {
+    const button = document.createElement("button");
+    button.textContent = mode[0].toUpperCase() + mode.slice(1);
+    button.onclick = () => {
+      for (const control of $("optical-controls").children) control.setAttribute("aria-pressed", String(control === button));
+      $("optical-images").replaceChildren(...(mode === "compare" ? phases : [mode]).map((phase) => {
+        const figure = document.createElement("figure");
+        const image = document.createElement("img");
+        const caption = document.createElement("figcaption");
+        caption.textContent = (phase === "before" ? "Before" : "After") + " · " + (previews[phase].date ?? "Date unavailable");
+        image.alt = caption.textContent;
+        image.src = previews[phase].url ?? previews[phase].path ?? (base + "/" + previews[phase].file);
+        if (previews[phase].credit) caption.append(" · " + previews[phase].credit);
+        const enlarge = document.createElement("button");
+        enlarge.type = "button";
+        enlarge.className = "optical-thumbnail";
+        enlarge.setAttribute("aria-label", "Enlarge " + image.alt);
+        enlarge.append(image);
+        enlarge.onclick = () => {
+          const expanded = $("optical-viewer-image");
+          expanded.src = image.src;
+          expanded.alt = image.alt;
+          $("optical-viewer-caption").textContent = caption.textContent;
+          $("optical-viewer").showModal();
+        };
+        figure.append(enlarge, caption);
+        return figure;
+      }));
+    };
+    return button;
+  }));
+}
+
 async function init() {
   presets = await request("/presets.json");
   $("event").replaceChildren(...presets.map(({key,title}) => new Option(title,key)));
@@ -312,6 +429,8 @@ async function init() {
   $("event").onchange = selectPreset;
   $("reset").onclick = selectPreset;
   $("fit").onclick = () => { if (coverage) fit(coverage); };
+  $("back-to-assessment").onclick = () => showFeatureReport(false);
+  $("unclassified-as-damaged").onchange = displayLayers;
   $("saved").onclick = () => assess(true);
   $("form").onsubmit = (event) => { event.preventDefault(); assess(false); };
   $("pick").onclick = () => {

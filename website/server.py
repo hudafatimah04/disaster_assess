@@ -39,7 +39,7 @@ class Handler(SimpleHTTPRequestHandler):
                 preset = next((p for p in admin.read(ROOT / "presets.json") if p["key"] == key), None)
                 if preset and preset.get("run"):
                     run = admin.SAVED / preset["run"]
-                    target = run / "map.geojson" if name == "map.geojson" else run / "imagery" / name
+                    target = run / name if name in ("map.geojson", "optical-before.png", "optical-after.png") else run / "imagery" / name
                     if target.resolve().is_relative_to(run.resolve()) and target.is_file():
                         return str(target)
             return str(ROOT / "missing")

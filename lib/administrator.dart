@@ -11,19 +11,7 @@ typedef Json = Map<String, dynamic>;
 
 const events = [
   (
-    'Morigaon flood selection',
-    'Goalpara, Assam',
-    'flood',
-    [
-      92.26051425860841,
-      26.227233755960036,
-      92.3759964255913,
-      26.309944217105222,
-    ],
-    ['2024-05-15', '2024-06-05', '2024-07-05', '2024-08-15'],
-  ),
-  (
-    'Palisades wildfire - west',
+    'Palisades wildfire',
     'Pacific Palisades, California, USA',
     'wildfire',
     [
@@ -35,37 +23,6 @@ const events = [
     ['2024-11-20', '2025-01-06', '2025-01-08', '2025-02-10'],
   ),
   (
-    'Palisades wildfire - north',
-    'Pacific Palisades, California, USA',
-    'wildfire',
-    [
-      -118.55798323386173,
-      34.05564057119231,
-      -118.54429053481509,
-      34.062751024845326,
-    ],
-    ['2024-11-20', '2025-01-06', '2025-01-08', '2025-02-10'],
-  ),
-  (
-    'Goalpara flood',
-    'Goalpara, Assam',
-    'flood',
-    [
-      90.61301910575013,
-      26.167964487031814,
-      90.62640869315247,
-      26.18367825775387,
-    ],
-    ['2024-05-15', '2024-06-05', '2024-07-05', '2024-08-15'],
-  ),
-  (
-    'Wayanad landslides',
-    'Chooralmala and Mundakkai, Kerala',
-    'landslide',
-    [76.129, 11.464, 76.165, 11.508],
-    ['2024-06-15', '2024-07-29', '2024-07-31', '2024-09-05'],
-  ),
-  (
     'Valencia floods',
     'Paiporta, Valencia, Spain',
     'flood',
@@ -73,18 +30,18 @@ const events = [
     ['2024-10-01', '2024-10-28', '2024-10-30', '2024-12-10'],
   ),
   (
-    'Palisades wildfire',
-    'Pacific Palisades, California, USA',
-    'wildfire',
-    [-118.536, 34.041, -118.520, 34.054],
-    ['2024-11-20', '2025-01-06', '2025-01-08', '2025-02-10'],
+    '2023 Türkiye earthquake - Antakya',
+    'Central Antakya, Hatay, Türkiye',
+    'earthquake',
+    [36.145, 36.19, 36.175, 36.215],
+    ['2023-01-20', '2023-02-05', '2023-02-07', '2023-02-20'],
   ),
   (
-    'Lahaina wildfire',
-    'Historic Lahaina, Maui, Hawaiʻi, USA',
-    'wildfire',
-    [-156.684, 20.863, -156.666, 20.880],
-    ['2023-07-15', '2023-08-07', '2023-08-09', '2023-09-03'],
+    '2026 Venezuela earthquakes - Playa Grande',
+    'Playa Grande, Catia La Mar, La Guaira, Venezuela',
+    'earthquake',
+    [-67.019, 10.604, -67.008, 10.614],
+    ['2026-05-25', '2026-06-23', '2026-06-25', '2026-07-22'],
   ),
 ];
 const stages = [
@@ -102,7 +59,7 @@ const layerNames = {
   'severity': 'Severity',
   'debris': 'Estimated debris',
   'road': 'Roads',
-  'facility': 'Facilities',
+  'facility': 'Essential facilities',
 };
 
 class Administrator extends StatefulWidget {
@@ -124,6 +81,7 @@ class _AdministratorState extends State<Administrator> {
   LatLng? corner;
   bool picking = false;
   bool satellite = true;
+  bool treatUnclassifiedAsDamaged = true;
   bool running = false;
   bool viewingSaved = false;
   bool ready = false;
@@ -349,6 +307,60 @@ class _AdministratorState extends State<Administrator> {
     }
   }
 
+  void showOptical(Json previews, List<String> phases) {
+    final id = runId;
+    if (id == null &&
+        !phases.every((phase) => previews[phase]['path'] is String))
+      return;
+    showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Before and after imagery'),
+        content: SizedBox(
+          width: 900,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (final phase in phases)
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.all(4),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Image.network(
+                          (previews[phase]['url'] as String?) ??
+                              '${widget.api}${previews[phase]['path'] ?? '/admin/assessments/$id/${previews[phase]['file']}'}',
+                          webHtmlElementStrategy: previews[phase]['url'] == null
+                              ? WebHtmlElementStrategy.never
+                              : WebHtmlElementStrategy.prefer,
+                          fit: BoxFit.contain,
+                          height: 280,
+                          errorBuilder: (_, _, _) =>
+                              const Text('Image unavailable'),
+                        ),
+                        Text(
+                          '${phase == 'before' ? 'Before' : 'After'} · ${previews[phase]['date'] ?? 'Date unavailable'}',
+                        ),
+                        if (previews[phase]['credit'] case final String credit)
+                          Text(credit),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
+
   void beginRouteSelection() {
     if (runId == null || result == null || routeLoading) return;
     setState(() {
@@ -420,6 +432,14 @@ class _AdministratorState extends State<Administrator> {
     }
   }
 
+  String? displayDamageClass(Json properties) {
+    if (properties['model_damage_class'] == 'unclassified' ||
+        properties['damage_class'] == 'unclassified') {
+      return treatUnclassifiedAsDamaged ? 'damaged' : 'unclassified';
+    }
+    return properties['damage_class'] as String?;
+  }
+
   Color color(Json properties) {
     return switch (properties['kind']) {
       'severity' => switch ('${properties['severity_zone']}'.toUpperCase()) {
@@ -429,13 +449,15 @@ class _AdministratorState extends State<Administrator> {
         'LOW' => const Color(0xff779b19),
         _ => const Color(0xff14958a),
       },
-      'damage' =>
-        properties['damage_class'] == 'intact'
-            ? Colors.teal
-            : const Color(0xffef355e),
+      'damage' => switch (displayDamageClass(properties)) {
+        'intact' || 'no-damage' => Colors.teal,
+        'unclassified' => const Color(0xff9ca3af),
+        _ => const Color(0xffef355e),
+      },
       'debris' => const Color(0xfff77912),
       'facility' => const Color(0xff684ce7),
       'road' when properties['is_blocked'] == true => Colors.red.shade900,
+      'road' when properties['damage_proximity'] == true => Colors.redAccent,
       _ => Colors.blueGrey,
     };
   }
@@ -463,15 +485,6 @@ class _AdministratorState extends State<Administrator> {
 
   void selectFeature(Json? properties) {
     setState(() => selection = properties);
-    if (properties == null) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !detailsScroll.hasClients) return;
-      detailsScroll.animateTo(
-        detailsScroll.position.maxScrollExtent,
-        duration: const Duration(milliseconds: 300),
-        curve: Curves.easeOutCubic,
-      );
-    });
   }
 
   void inspectPoint(LatLng position, List<Polygon<Json>> polygons) {
@@ -488,14 +501,14 @@ class _AdministratorState extends State<Administrator> {
         .where((polygon) => polygon.hitValue?['kind'] == 'severity')
         .firstOrNull
         ?.hitValue;
-    selectFeature(selected == null ? null : {...selected, 'cell': ?cell});
+    selectFeature(cell ?? selected);
   }
 
   String facilityName(Json properties) {
     final name = properties['name'];
     if (name is String && name.trim().isNotEmpty) return name;
     if (properties['power'] == 'substation') return 'Electrical substation';
-    return 'Mapped facility';
+    return properties['facility_type']?.toString() ?? 'Essential facility';
   }
 
   Widget featureDetails(Json properties) {
@@ -515,15 +528,20 @@ class _AdministratorState extends State<Administrator> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(title, style: Theme.of(context).textTheme.titleMedium),
-            if (kind == 'facility') const Text('OpenStreetMap facility record'),
-            if (properties['damage_class'] != null)
+            if (kind == 'facility')
               Text(
-                properties['footprint'] == true
-                    ? 'Building footprint • model overlap: ${properties['damage_class']}'
-                    : properties['footprint'] == false
-                    ? 'Raster region • model prediction: ${properties['damage_class']}'
-                    : 'Model prediction • ${properties['damage_class']}',
+                properties['facility_type']?.toString() ?? 'Essential facility',
               ),
+            if (kind == 'road')
+              Text(
+                properties['is_blocked'] == true
+                    ? 'Modelled restriction'
+                    : properties['damage_proximity'] == true
+                    ? 'Caution near damaged buildings'
+                    : 'No modelled restriction',
+              ),
+            if (properties['damage_class'] != null)
+              Text('Damage class: ${displayDamageClass(properties)}'),
             if (properties['scatter_radius_m'] case final num radius)
               Text('Estimated debris radius • ${radius.round()} m'),
             if (details['severity_score'] != null) ...[
@@ -531,11 +549,13 @@ class _AdministratorState extends State<Administrator> {
               Text(
                 'Road access • ${details['isolation_status'] ?? 'Unavailable'}',
               ),
-              Text(
-                'Predicted buildings in cell • ${details['total_buildings'] ?? 0}',
+              Text('Buildings in cell • ${details['total_buildings'] ?? 0}'),
+              if (details['damaged_building_count'] != null)
+                Text("Damaged buildings: ${details['damaged_building_count']}"),
+              const SizedBox(height: 8),
+              const Text(
+                'Building damage sets the score. Restricted road access and damage overlapping essential facilities can raise it.',
               ),
-              for (final reason in details['escalation_reasons'] as List? ?? [])
-                Text('$reason'),
             ],
           ],
         ),
@@ -577,8 +597,12 @@ class _AdministratorState extends State<Administrator> {
               final outline = points(rings.first);
               final holes = rings.skip(1).map(points).toList();
               final emphasized =
-                  kind == 'debris' ||
-                  (kind == 'damage' && properties['damage_class'] != 'intact');
+                  (kind == 'damage' &&
+                  !{
+                    'intact',
+                    'no-damage',
+                    'unclassified',
+                  }.contains(displayDamageClass(properties)));
               if (emphasized) {
                 halos.add(
                   Polygon<Json>(
@@ -623,7 +647,14 @@ class _AdministratorState extends State<Administrator> {
                 : coordinates as List;
             for (final line in parts) {
               lines.add(
-                Polyline(points: points(line), color: ink, strokeWidth: 2),
+                Polyline(
+                  points: points(line),
+                  color: ink,
+                  strokeWidth: 2,
+                  pattern: properties['damage_proximity'] == true
+                      ? StrokePattern.dashed(segments: const [6, 4])
+                      : const StrokePattern.solid(),
+                ),
               );
             }
           case 'Point':
@@ -810,6 +841,32 @@ class _AdministratorState extends State<Administrator> {
   );
 
   Widget sidebar() {
+    final opticalPreviews = result?['optical_previews'];
+    if (selection case final Json selected) {
+      return ListView(
+        key: const PageStorageKey('feature-report'),
+        padding: const EdgeInsets.all(20),
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                'Map report',
+                style: Theme.of(context).textTheme.headlineSmall,
+              ),
+              IconButton(
+                tooltip: 'Back to assessment',
+                onPressed: () => selectFeature(null),
+                icon: const Icon(Icons.close),
+              ),
+            ],
+          ),
+          featureDetails(selected),
+          const Divider(height: 28),
+          resultSummary(),
+        ],
+      );
+    }
     final features = (result?['features'] as List? ?? []).cast<Json>();
     final damageFeatures = features
         .where((feature) => feature['properties']['kind'] == 'damage')
@@ -885,7 +942,7 @@ class _AdministratorState extends State<Administrator> {
             style: TextStyle(fontWeight: FontWeight.bold),
           ),
           Text(
-            eventIndex == 0
+            events[eventIndex].$1 == 'Goalpara flood'
                 ? 'Verified Goalpara dates and area. Reset preset restores this setup.'
                 : 'Suggested windows. Imagery still needs to pass coverage and cloud checks.',
           ),
@@ -905,6 +962,27 @@ class _AdministratorState extends State<Administrator> {
             icon: const Icon(Icons.folder_open),
             label: const Text('Open saved result'),
           ),
+          if (opticalPreviews case final Json previews when previews.isNotEmpty)
+            Wrap(
+              spacing: 8,
+              children: [
+                if (previews.containsKey('before'))
+                  OutlinedButton(
+                    onPressed: () => showOptical(previews, ['before']),
+                    child: const Text('Before'),
+                  ),
+                if (previews.containsKey('after'))
+                  OutlinedButton(
+                    onPressed: () => showOptical(previews, ['after']),
+                    child: const Text('After'),
+                  ),
+                if (previews.length == 2)
+                  OutlinedButton(
+                    onPressed: () => showOptical(previews, ['before', 'after']),
+                    child: const Text('Compare'),
+                  ),
+              ],
+            ),
           if (status != null) ...[
             const SizedBox(height: 12),
             if (running) const LinearProgressIndicator(),
@@ -928,9 +1006,23 @@ class _AdministratorState extends State<Administrator> {
             Text(problem!, style: TextStyle(color: Colors.red.shade800)),
           if (result != null) ...[
             const Divider(height: 28),
+            resultSummary(),
+            const SizedBox(height: 16),
             Text(
               'Result layers',
               style: Theme.of(context).textTheme.titleMedium,
+            ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Show unclassified as damaged'),
+              subtitle: Text(
+                treatUnclassifiedAsDamaged
+                    ? 'Unclassified buildings appear red.'
+                    : 'Unclassified buildings appear gray. Saved scores and totals still use the assessment labels.',
+              ),
+              value: treatUnclassifiedAsDamaged,
+              onChanged: (value) =>
+                  setState(() => treatUnclassifiedAsDamaged = value),
             ),
             if ((result!['features'] as List).any(
               (feature) => feature['properties']['kind'] == 'road',
@@ -980,52 +1072,56 @@ class _AdministratorState extends State<Administrator> {
               const Text(
                 'Damage predictions are available. Severity is unavailable for this result.',
               ),
-            for (final note in result!['notes'] as List? ?? []) Text('$note'),
+            for (final note in result!['notes'] as List? ?? [])
+              if (!note.toString().toLowerCase().contains('population'))
+                Text('$note'),
             if (legacyFootprintResult)
               const Text(
                 'This saved map predates building-footprint alignment. Run a fresh assessment to apply the updated footprint resolver.',
               ),
-            if (result!['summary'] case final Json summary
-                when summary.isNotEmpty) ...[
-              const SizedBox(height: 14),
-              Text(
-                'Severity breakdown',
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  for (final (label, key) in [
-                    ('Critical', 'critical_severity_zones'),
-                    ('High', 'high_severity_zones'),
-                    ('Medium', 'moderate_severity_zones'),
-                    ('Low', 'low_severity_zones'),
-                    ('Minimal', 'minimal_severity_zones'),
-                  ])
-                    Chip(
-                      avatar: Icon(
-                        Icons.circle,
-                        size: 12,
-                        color: color({
-                          'kind': 'severity',
-                          'severity_zone': label,
-                        }),
-                      ),
-                      label: Text('$label ${summary[key] ?? 0}'),
-                    ),
-                ],
-              ),
-              if (summary['blocked_road_segments'] != null)
-                Text(
-                  'Modelled road restrictions • ${summary['blocked_road_segments']} links',
-                ),
-            ],
-            if (selection case final Json properties)
-              featureDetails(properties),
           ],
         ],
       ),
+    );
+  }
+
+  Widget resultSummary() {
+    final summary = result?['summary'] as Json?;
+    if (summary == null || summary.isEmpty) return const SizedBox.shrink();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Assessment totals',
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
+        Wrap(
+          spacing: 8,
+          runSpacing: 4,
+          children: [
+            for (final (label, key) in [
+              ('Peak severity', 'peak_severity'),
+              ('Damaged buildings', 'damaged_structures_count'),
+              ('Intact buildings', 'intact_structures_count'),
+              ('Restricted roads', 'blocked_road_segments'),
+              ('Caution links', 'caution_road_segments'),
+              ('Debris zones', 'debris_scatter_zones_generated'),
+              ('Essential facilities', 'essential_facilities_count'),
+              (
+                'Facilities overlapping damage',
+                'essential_facilities_with_damage_overlap',
+              ),
+              ('Critical zones', 'critical_severity_zones'),
+              ('High zones', 'high_severity_zones'),
+              ('Medium zones', 'moderate_severity_zones'),
+              ('Low zones', 'low_severity_zones'),
+              ('Minimal zones', 'minimal_severity_zones'),
+            ])
+              if (summary[key] != null)
+                Chip(label: Text('$label: ${summary[key]}')),
+          ],
+        ),
+      ],
     );
   }
 
@@ -1034,6 +1130,16 @@ class _AdministratorState extends State<Administrator> {
     data: ThemeData(
       colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xff5141c7)),
       useMaterial3: true,
+      textTheme: const TextTheme(
+        headlineSmall: TextStyle(
+          fontFamily: 'Georgia',
+          fontFamilyFallback: ['Times New Roman', 'serif'],
+        ),
+        titleLarge: TextStyle(
+          fontFamily: 'Georgia',
+          fontFamilyFallback: ['Times New Roman', 'serif'],
+        ),
+      ),
     ),
     child: Scaffold(
       appBar: AppBar(

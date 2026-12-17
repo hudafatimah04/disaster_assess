@@ -106,7 +106,7 @@ class DisasterRouter:
     def _feature_cache_path(self):
         cache_key = self._cache_key(
             "critical-infrastructure",
-            {"tags": CRITICAL_TAGS},
+            {"tags": CRITICAL_TAGS, "filter_version": 2},
         )
         return self.cache_dir / f"infrastructure-{cache_key}.geojson", cache_key
 
@@ -243,7 +243,12 @@ class DisasterRouter:
             raise RuntimeError("OSMnx is not installed; cannot download live OSM infrastructure.")
         features_from_bbox = ox.features_from_bbox
         parameters = inspect.signature(features_from_bbox).parameters
-        tags = {tag: True for tag in CRITICAL_TAGS}
+        tags = {
+            "amenity": ["hospital", "clinic", "doctors", "school", "kindergarten", "fire_station", "police"],
+            "healthcare": ["hospital", "clinic", "doctors", "health_centre"],
+            "emergency": ["disaster_shelter"],
+            "shelter_type": ["emergency", "disaster"],
+        }
         if "bbox" in parameters:
             features = features_from_bbox(bounds, tags)
         else:

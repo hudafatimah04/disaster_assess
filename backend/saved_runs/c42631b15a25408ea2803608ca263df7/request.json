@@ -1,0 +1,19 @@
+{
+  "location": "Paiporta, Valencia, Spain",
+  "disaster_type": "flood",
+  "aoi": [
+    -0.426,
+    39.411,
+    -0.401,
+    39.436
+  ],
+  "aoi_crs": "EPSG:4326",
+  "pre_date_range": [
+    "2024-10-01",
+    "2024-10-28"
+  ],
+  "post_date_range": [
+    "2024-10-30",
+    "2024-12-10"
+  ]
+}

@@ -1,5 +1,9 @@
 """Local administrator API for runs of the existing AI and severity pipeline."""
 import json
+import math
+from functools import lru_cache
+from urllib.parse import parse_qs, urlencode, urlsplit
+from urllib.request import Request, urlopen
 import os
 import subprocess
 import sys
@@ -44,7 +48,9 @@ def read(path):
 def run_worker(folder):
     try:
         venv = MAIN / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
-        python = os.environ.get("ASSESSMENT_PYTHON") or (str(venv) if venv.is_file() else sys.executable)
+        legacy_venv = LEGACY_MAIN / venv.relative_to(MAIN)
+        interpreter = next((str(path) for path in (venv, legacy_venv) if path.is_file()), sys.executable)
+        python = os.environ.get("ASSESSMENT_PYTHON") or interpreter
         with (folder / "worker.log").open("w", encoding="utf-8") as log:
             outcome = subprocess.run(
                 [python, "-u", str(ROOT / "assessment_worker.py"), str(MAIN), str(folder)],
@@ -68,14 +74,27 @@ def find_saved_assessment(config):
     for status_file in [*RUNS.glob("*/status.json"), *SAVED.glob("*/status.json")]:
         folder = status_file.parent
         try:
-            if read(status_file).get("state") != "complete" or not (folder / "map.geojson").is_file():
+            state = read(status_file).get("state")
+            if (state != "complete" and not (state == "failed" and folder.parent == SAVED)) or not (folder / "map.geojson").is_file():
                 continue
             previous = read(folder / "request.json")
             if all(previous.get(key) == config[key] for key in fields):
-                matching.append((status_file.stat().st_mtime, UUID(folder.name).hex))
+                matching.append((state == "complete", read(folder / "map.geojson").get("studio_report_version", 0),
+                                 status_file.stat().st_mtime, UUID(folder.name).hex))
         except (OSError, TypeError, ValueError):
             continue
-    return max(matching)[1] if matching else None
+    return max(matching)[3] if matching else None
+
+
+def earth_engine_project():
+    project = os.environ.get("ASSESSMENT_EE_PROJECT", "").strip()
+    if project:
+        return project
+    local_config = ROOT.parent / ".env.ee-project"
+    try:
+        return local_config.read_text(encoding="utf-8-sig").strip() or None
+    except FileNotFoundError:
+        return None
 
 
 def start(payload):
@@ -98,7 +117,7 @@ def start(payload):
         "aoi": [west, south, east, north], "aoi_crs": "EPSG:4326",
         "pre_date_range": [first.isoformat(), second.isoformat()],
         "post_date_range": [third.isoformat(), fourth.isoformat()],
-        "earth_engine_project": os.environ.get("ASSESSMENT_EE_PROJECT") or None,
+        "earth_engine_project": earth_engine_project(),
         "local_data_dirs": [str(Path(p).resolve()) for p in os.environ.get("ASSESSMENT_LOCAL_DATA", "").split(os.pathsep) if p],
     }
     config["local_data_dirs"].extend(str(path.resolve()) for path in SAVED.glob("*/imagery") if path.is_dir())
@@ -140,14 +159,71 @@ def route_assessment(assessment_id, payload):
     )
 
 
+@lru_cache(maxsize=32)
+def nearby_hospitals(lat, lon, radius):
+    area = f"(around:{radius},{lat},{lon})"
+    query = (f'[out:json][timeout:8];(nwr["amenity"="hospital"]{area};'
+             f'nwr["healthcare"="hospital"]{area};);out center;')
+    for host in ("https://overpass-api.de", "https://overpass.kumi.systems"):
+        request = Request(host + "/api/interpreter?" + urlencode({"data": query}),
+                          headers={"User-Agent": "DisasterAssessmentStudio/1.0"})
+        try:
+            with urlopen(request, timeout=9) as response:
+                elements = json.load(response)["elements"]
+            break
+        except (OSError, ValueError, KeyError):
+            continue
+    else:
+        raise OSError("Nearby hospital lookup is temporarily unavailable.")
+    hospitals = []
+    for entry in elements:
+        point = entry.get("center", entry)
+        if "lat" not in point or "lon" not in point:
+            continue
+        distance = 111.2 * math.hypot(point["lat"] - lat,
+                                     (point["lon"] - lon) * math.cos(math.radians(lat)))
+        hospitals.append({"name": entry.get("tags", {}).get("name") or "Unnamed hospital",
+                          "lat": point["lat"], "lon": point["lon"], "distance_km": round(distance, 1)})
+    return sorted(hospitals, key=lambda item: item["distance_km"])[:8]
+
+
+def send_preview(handler, image, mime):
+    content = image.read_bytes()
+    handler.send_response(200)
+    handler.send_header("Content-Type", mime)
+    handler.send_header("Access-Control-Allow-Origin", "*")
+    handler.send_header("Content-Length", str(len(content)))
+    handler.end_headers()
+    handler.wfile.write(content)
+
+
 def dispatch(handler, path, payload):
     if handler.client_address[0] not in ("127.0.0.1", "::1"):
         raise PermissionError("The administrator runner is available on this computer only.")
     origin = handler.headers.get("Origin")
     if origin:
-        from urllib.parse import urlsplit
         if urlsplit(origin).hostname not in ("localhost", "127.0.0.1", "::1"):
             raise PermissionError("Open the administrator app on localhost.")
+    if handler.command == "GET" and path in (
+        "/admin/reference/venezuela-earthquakes-2026/skysat-before.jpg",
+        "/admin/reference/venezuela-earthquakes-2026/skysat-after.jpg",
+    ):
+        image = SAVED / "venezuela-earthquakes-2026" / "imagery" / path.rsplit("/", 1)[-1]
+        if image.is_file():
+            send_preview(handler, image, "image/jpeg")
+        else:
+            handler.send_json({"error": "Reference image unavailable."}, 404)
+        return
+    if path == "/admin/hospitals" and handler.command == "GET":
+        value = parse_qs(urlsplit(handler.path).query).get("bounds", [""])[0]
+        west, south, east, north = map(float, value.split(","))
+        if not (-180 <= west < east <= 180 and -80 <= south < north <= 80
+                and east - west <= .16 and north - south <= .16):
+            raise ValueError("Choose a valid assessment area.")
+        lat, lon = round((south + north) / 2, 5), round((west + east) / 2, 5)
+        radius = max(6000, round(55600 * math.hypot(east - west, north - south)) + 4000)
+        handler.send_json({"hospitals": nearby_hospitals(lat, lon, radius)})
+        return
     if path == "/admin/assessments" and handler.command == "POST":
         handler.send_json(start(payload), 202)
         return
@@ -180,6 +256,25 @@ def dispatch(handler, path, payload):
                     value = {**value, "state": "failed", "message": "Server stopped during this run. Start a new assessment."}
             handler.send_json(value)
             return
+        preview_types = {
+            "optical-before.png": "image/png",
+            "optical-after.png": "image/png",
+            "maxar-before.webp": "image/webp",
+            "maxar-after.webp": "image/webp",
+            "maxar-before.jpg": "image/jpeg",
+            "maxar-after.jpg": "image/jpeg",
+        }
+        if status.is_file() and len(parts) == 4 and parts[3] in preview_types:
+            filename = parts[3]
+            if filename.startswith("maxar-"):
+                image = SAVED / folder.name / "imagery" / filename
+            else:
+                image = folder / filename
+                if not image.is_file():
+                    image = SAVED / folder.name / filename
+            if image.is_file():
+                send_preview(handler, image, preview_types[filename])
+                return
         if status.is_file() and len(parts) == 4 and parts[3] == "map":
             result = folder / "map.geojson"
             if result.is_file():

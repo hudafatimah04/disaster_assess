@@ -1,0 +1,19 @@
+{
+  "location": "Playa Grande, Catia La Mar, La Guaira, Venezuela",
+  "disaster_type": "earthquake",
+  "aoi": [
+    -67.019,
+    10.604,
+    -67.008,
+    10.614
+  ],
+  "aoi_crs": "EPSG:4326",
+  "pre_date_range": [
+    "2026-05-25",
+    "2026-06-23"
+  ],
+  "post_date_range": [
+    "2026-06-25",
+    "2026-07-22"
+  ]
+}

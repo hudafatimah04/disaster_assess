@@ -7,6 +7,7 @@ from pathlib import Path
 
 from admin import read, save
 from geojson_utils import replace_non_finite_numeric_properties
+from studio_report import publish_previews, update_report
 
 main, folder = (Path(value).resolve() for value in sys.argv[1:3])
 sys.path[:0] = [str(main), str(main / "backend")]
@@ -54,6 +55,7 @@ def reject_unusable_optical(result, manager):
 
 
 def run(saved_report=None):
+    logger = logging.getLogger(__name__)
     dependencies = ("rasterio", "geopandas", "torch", "ee", "geemap", "torchgeo",
                     "segmentation_models_pytorch", "osmnx")
     missing = [name for name in dependencies if importlib.util.find_spec(name) is None]
@@ -71,12 +73,6 @@ def run(saved_report=None):
 
     class AssessmentPopulation(PopulationDataProvider):
         def fetch_or_estimate_population_grid(self, bounds, grid_cell_size_m=100, buildings_gdf=None):
-            raster = os.environ.get("POPULATION_RASTER_PATH")
-            if raster:
-                grid = self._sample_from_local_raster(Path(raster), bounds, grid_cell_size_m)
-                if grid is None:
-                    raise ValueError("The configured population raster could not be sampled for this area.")
-                return grid
             grid = self._generate_demographic_model_grid(bounds, grid_cell_size_m)
             # The engine uses 1,000 as its neutral multiplier. Suppress the placeholder values in output.
             grid["population_density_per_km2"] = 1000.0
@@ -218,11 +214,20 @@ def run(saved_report=None):
     damage_columns = [name for name in ("damage_class", "footprint", "geometry") if name in damage]
     add(json.loads(damage[damage_columns].to_json()), "damage")
 
-    def publish():
-        save(folder / "map.geojson", {
-            "type": "FeatureCollection", "features": features, "bbox": bounds,
-            "summary": summary, "notes": notes, "location": config["location"],
-        })
+    def publish(final=False):
+        output = {"type": "FeatureCollection", "features": features, "bbox": bounds,
+                  "summary": summary, "notes": notes, "location": config["location"]}
+        if final:
+            update_report(output)
+            if result.get("acquisition_manifest"):
+                try:
+                    inputs = read(Path(result["acquisition_manifest"]))["inputs"]
+                    publish_previews(output, folder, {
+                        "before": inputs["s2_pre"]["path"], "after": inputs["s2_post"]["path"],
+                    })
+                except (KeyError, OSError, RuntimeError, ValueError):
+                    logging.exception("Could not export optical previews.")
+        save(folder / "map.geojson", output)
 
     publish()
     if router.graph_source == "fallback-grid":
@@ -233,12 +238,6 @@ def run(saved_report=None):
     )
     summary.update(assessment["summary"])
     zones = assessment["severity_grid_geojson"]
-    if not os.environ.get("POPULATION_RASTER_PATH"):
-        notes.append("Population raster unavailable. Population weighting is neutral and population counts are omitted.")
-        summary.pop("estimated_population_in_hazard_zones", None)
-        for feature in zones["features"]:
-            feature["properties"].pop("population_density_per_km2", None)
-            feature["properties"].pop("estimated_cell_population", None)
     add(zones, "severity")
     add(assessment["debris_buffers_geojson"], "debris")
     infra = router.critical_infrastructure
@@ -275,7 +274,7 @@ def run(saved_report=None):
             ("adjusted_weight", "risk_multiplier"),
         )
         add(road_features, "road")
-    publish()
+    publish(final=True)
     update(7, "Damage and severity layers are ready.", "complete")
 
 

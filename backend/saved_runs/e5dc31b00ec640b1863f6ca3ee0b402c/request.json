@@ -1,0 +1,19 @@
+{
+  "location": "Central Antakya, Hatay, Türkiye",
+  "disaster_type": "earthquake",
+  "aoi": [
+    36.145,
+    36.19,
+    36.175,
+    36.215
+  ],
+  "aoi_crs": "EPSG:4326",
+  "pre_date_range": [
+    "2023-01-20",
+    "2023-02-05"
+  ],
+  "post_date_range": [
+    "2023-02-07",
+    "2023-02-20"
+  ]
+}

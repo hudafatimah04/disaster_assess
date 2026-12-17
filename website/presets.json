@@ -1,53 +1,5 @@
 [
   {
-    "key": "morigaon",
-    "title": "Assam flood",
-    "label": "Morigaon selection, Assam",
-    "type": "flood",
-    "location": "Goalpara, Assam",
-    "bounds": [
-      92.26051425860841,
-      26.227233755960036,
-      92.3759964255913,
-      26.309944217105222
-    ],
-    "before": [
-      "2024-05-15",
-      "2024-06-05"
-    ],
-    "after": [
-      "2024-07-05",
-      "2024-08-15"
-    ],
-    "run": "5f2d4d671d9140c5b72b708104720280",
-    "images": [
-      {
-        "sensor": "Sentinel-1 SAR",
-        "phase": "before",
-        "date": "2024-05-24",
-        "file": "s1_2024-05-24.tif"
-      },
-      {
-        "sensor": "Sentinel-1 SAR",
-        "phase": "after",
-        "date": "2024-07-23",
-        "file": "s1_2024-07-23.tif"
-      },
-      {
-        "sensor": "Sentinel-2 optical",
-        "phase": "before",
-        "date": "2024-05-25",
-        "file": "s2_2024-05-25_S2A_46RDQ_20240525_0_L2A.tif"
-      },
-      {
-        "sensor": "Sentinel-2 optical",
-        "phase": "after",
-        "date": "2024-07-24",
-        "file": "s2_2024-07-24_S2A_46RDQ_20240724_0_L2A.tif"
-      }
-    ]
-  },
-  {
     "key": "palisades",
     "title": "Palisades wildfire",
     "label": "Pacific Palisades, California, USA",
@@ -67,7 +19,7 @@
       "2025-01-08",
       "2025-02-10"
     ],
-    "run": "6ee68b093fa54be6a085a109183dc4ef",
+    "run": "37740dc9329b4b96b04f18cbe373bd88",
     "images": [
       {
         "sensor": "Sentinel-1 SAR",
@@ -96,51 +48,6 @@
     ]
   },
   {
-    "key": "goalpara",
-    "title": "Goalpara flood",
-    "label": "Goalpara town, Assam",
-    "type": "flood",
-    "location": "Goalpara, Assam",
-    "bounds": [
-      90.61301910575013,
-      26.167964487031814,
-      90.62640869315247,
-      26.18367825775387
-    ],
-    "before": [
-      "2024-05-15",
-      "2024-06-05"
-    ],
-    "after": [
-      "2024-07-05",
-      "2024-08-15"
-    ],
-    "run": "e95ad86e6bd34d44a9ba47a76a5dfa1e",
-    "images": []
-  },
-  {
-    "key": "wayanad",
-    "title": "Wayanad landslides",
-    "label": "Chooralmala and Mundakkai, Kerala",
-    "type": "landslide",
-    "location": "Chooralmala and Mundakkai, Kerala",
-    "bounds": [
-      76.129,
-      11.464,
-      76.165,
-      11.508
-    ],
-    "before": [
-      "2024-06-15",
-      "2024-07-29"
-    ],
-    "after": [
-      "2024-07-31",
-      "2024-09-05"
-    ],
-    "images": []
-  },
-  {
     "key": "valencia",
     "title": "Valencia floods",
     "label": "Paiporta, Valencia, Spain",
@@ -160,124 +67,130 @@
       "2024-10-30",
       "2024-12-10"
     ],
-    "images": []
-  },
-  {
-    "key": "lahaina",
-    "title": "Lahaina wildfire",
-    "label": "Historic Lahaina, Maui, Hawaii, USA",
-    "type": "wildfire",
-    "location": "Historic Lahaina, Maui, Hawaii, USA",
-    "bounds": [
-      -156.684,
-      20.863,
-      -156.666,
-      20.88
-    ],
-    "before": [
-      "2023-07-15",
-      "2023-08-07"
-    ],
-    "after": [
-      "2023-08-09",
-      "2023-09-03"
-    ],
-    "images": []
-  },
-  {
-    "key": "palisades-east",
-    "title": "Palisades wildfire - east",
-    "label": "Pacific Palisades, California, USA",
-    "type": "wildfire",
-    "location": "Pacific Palisades, California, USA",
-    "bounds": [
-      -118.536,
-      34.041,
-      -118.52,
-      34.054
-    ],
-    "before": [
-      "2024-11-20",
-      "2025-01-06"
-    ],
-    "after": [
-      "2025-01-08",
-      "2025-02-10"
-    ],
-    "run": "4ff842f8b4d94540b344269f030d769a",
     "images": [
       {
         "sensor": "Sentinel-1 SAR",
         "phase": "before",
-        "date": "2024-12-16",
-        "file": "s1_2024-12-16.tif"
+        "date": "2024-10-14",
+        "file": "s1_2024-10-14.tif"
       },
       {
         "sensor": "Sentinel-1 SAR",
         "phase": "after",
-        "date": "2025-01-26",
-        "file": "s1_2025-01-26.tif"
+        "date": "2024-11-19",
+        "file": "s1_2024-11-19.tif"
       },
       {
         "sensor": "Sentinel-2 optical",
         "phase": "before",
-        "date": "2024-12-13",
-        "file": "s2_2024-12-13_S2A_11SLT_20241213_0_L2A.tif"
+        "date": "2024-10-26",
+        "file": "s2_2024-10-26_S2A_30SYJ_20241026_0_L2A.tif"
       },
       {
         "sensor": "Sentinel-2 optical",
         "phase": "after",
-        "date": "2025-02-01",
-        "file": "s2_2025-02-01_S2C_11SLT_20250201_0_L2A.tif"
+        "date": "2024-11-30",
+        "file": "s2_2024-11-30_S2B_30SYJ_20241130_0_L2A.tif"
       }
-    ]
+    ],
+    "run": "c42631b15a25408ea2803608ca263df7"
   },
   {
-    "key": "palisades-north",
-    "title": "Palisades wildfire - north",
-    "label": "Pacific Palisades, California, USA",
-    "type": "wildfire",
-    "location": "Pacific Palisades, California, USA",
+    "key": "antakya",
+    "title": "2023 Türkiye earthquake - Antakya",
+    "label": "Central Antakya, Hatay, Türkiye",
+    "location": "Central Antakya, Hatay, Türkiye",
+    "type": "earthquake",
     "bounds": [
-      -118.55798323386173,
-      34.05564057119231,
-      -118.54429053481509,
-      34.062751024845326
+      36.145,
+      36.19,
+      36.175,
+      36.215
     ],
     "before": [
-      "2024-11-20",
-      "2025-01-06"
+      "2023-01-20",
+      "2023-02-05"
     ],
     "after": [
-      "2025-01-08",
-      "2025-02-10"
+      "2023-02-07",
+      "2023-02-20"
     ],
-    "run": "9f6de1fc0ba84d84828098de2e5005d7",
+    "run": "e5dc31b00ec640b1863f6ca3ee0b402c",
     "images": [
       {
         "sensor": "Sentinel-1 SAR",
+        "date": "2023-01-28",
         "phase": "before",
-        "date": "2024-12-16",
-        "file": "s1_2024-12-16.tif"
+        "file": "s1_2023-01-28.tif"
       },
       {
         "sensor": "Sentinel-1 SAR",
+        "date": "2023-02-15",
         "phase": "after",
-        "date": "2025-01-26",
-        "file": "s1_2025-01-26.tif"
+        "file": "s1_2023-02-15.tif"
       },
       {
         "sensor": "Sentinel-2 optical",
+        "date": "2023-01-25",
         "phase": "before",
-        "date": "2024-12-13",
-        "file": "s2_2024-12-13_S2A_11SLT_20241213_0_L2A.tif"
+        "file": "s2_2023-01-25_S2B_36SYF_20230125_0_L2A.tif"
       },
       {
         "sensor": "Sentinel-2 optical",
+        "date": "2023-02-14",
         "phase": "after",
-        "date": "2025-02-01",
-        "file": "s2_2025-02-01_S2C_11SLT_20250201_0_L2A.tif"
+        "file": "s2_2023-02-14_S2B_36SYF_20230214_0_L2A.tif"
       }
-    ]
+    ],
+    "partial": true
+  },
+  {
+    "key": "venezuela",
+    "title": "2026 Venezuela earthquakes - Playa Grande",
+    "label": "Playa Grande, Catia La Mar, La Guaira, Venezuela",
+    "location": "Playa Grande, Catia La Mar, La Guaira, Venezuela",
+    "type": "earthquake",
+    "bounds": [
+      -67.019,
+      10.604,
+      -67.008,
+      10.614
+    ],
+    "before": [
+      "2026-05-25",
+      "2026-06-23"
+    ],
+    "after": [
+      "2026-06-25",
+      "2026-07-22"
+    ],
+    "run": "5cc05be46b2544398d46ab88d8e4ea9b",
+    "images": [
+      {
+        "sensor": "Sentinel-1 SAR",
+        "date": "2026-06-06",
+        "phase": "before",
+        "file": "s1_2026-06-06.tif"
+      },
+      {
+        "sensor": "Sentinel-1 SAR",
+        "date": "2026-07-07",
+        "phase": "after",
+        "file": "s1_2026-07-07.tif"
+      },
+      {
+        "sensor": "Sentinel-2 optical",
+        "date": "2026-05-28",
+        "phase": "before",
+        "file": "s2_2026-05-28_S2C_19PGM_20260528_0_L2A.tif"
+      },
+      {
+        "sensor": "Sentinel-2 optical",
+        "date": "2026-07-22",
+        "phase": "after",
+        "file": "s2_2026-07-22_S2B_19PGM_20260722_0_L2A.tif"
+      }
+    ],
+    "partial": true
   }
 ]

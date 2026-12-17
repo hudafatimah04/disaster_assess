@@ -23,7 +23,7 @@ python website/server.py
 
 Open **http://127.0.0.1:8092** in Chrome. Choose an incident, then choose **Open saved result**. Keep the PowerShell window running. Internet is needed for the MapLibre library and satellite basemap tiles.
 
-The published archives contain seven completed runs, including repeats of Goalpara town, three separate Palisades wildfire selections, and Morigaon (the original Assam flood run was internally named Goalpara but its coordinates are near Morigaon). Each includes the original assessment boundary/dates, damage and severity GeoJSON and derived GeoTIFF. Available original source rasters for the Palisades and Morigaon runs are included for reruns. Facility properties have been limited to mapping-relevant tags. Wayanad, Valencia and Lahaina are available as new-run presets without saved results.
+The incident menu includes Palisades wildfire, Valencia floods, Antakya (Türkiye), and Playa Grande (Venezuela). The two earthquake archives publish AI damage only. Their road-fetch failures prevented severity and routing. Goalpara is available in the archived evidence below.
 
 Map outlines distinguish the requested area from the area actually analyzed. Results are AI estimates, not surveyed damage. Population weighting is neutral where no population raster was provided. OSM data: © OpenStreetMap contributors (https://www.openstreetmap.org/copyright). Sentinel imagery: Copernicus Sentinel data; source dates are shown in the website.
 
@@ -53,7 +53,7 @@ $env:ASSESSMENT_EE_PROJECT = "YOUR_EARTH_ENGINE_PROJECT_ID"
 $env:ASSESSMENT_PYTHON = (Resolve-Path .\pipeline_main\.venv\Scripts\python.exe).Path
 ```
 
-Run the server from the same PowerShell window so it inherits these variables. Credentials remain in your local Earth Engine configuration, never in project files. Initial model weights may download from the Hugging Face Hub. The pipeline also needs access to satellite imagery services and OpenStreetMap road data. A fresh run can fail if required imagery is unavailable or clouds eliminate the valid overlap.
+Run the server from the same PowerShell window so it inherits these variables. To persist just the project ID for this checkout, save it as a single line in the ignored file `.env.ee-project` in the repository root. `ASSESSMENT_EE_PROJECT` takes precedence. Credentials remain in your local Earth Engine configuration, never in project files. Initial model weights may download from the Hugging Face Hub. The pipeline also needs access to satellite imagery services and OpenStreetMap road data. A fresh run can fail if required imagery is unavailable or clouds eliminate the valid overlap.
 
 Optional variables:
 - `ASSESSMENT_LOCAL_DATA`: local directory (or OS-separated directories) containing compatible satellite GeoTIFFs. The published imagery cache is searched automatically.
@@ -108,3 +108,20 @@ Without `INITIAL_DAMAGE_RASTER`, call `POST /api/v1/reload-damage-map` before us
 - `RESPONSE_PLAN.md`: paused Victim and Rescuer requirements.
 
 Do not commit API tokens, service account JSON, Earth Engine credentials, environment files, local databases, model weights, worker logs or new acquisition directories. The Git exclusions deliberately allow only the specific published archive rasters.
+
+
+## Assessment issues and reproduction data
+
+The **Satellite** basemap is Esri World Imagery. The **10 m / 30 m scale bar** describes the map view. The model uses its own dated Sentinel-1 and Sentinel-2 GeoTIFFs. The Goalpara screenshots show imagery at one zoom and Esri's unavailable tiles at a closer zoom, while Palisades still renders at a close zoom. Esri documents that its source imagery varies by location and zoom. For the reported Kashmir cloudburst and Wayanad zoom symptoms, record the event, location, exact zoom and tile response before drawing a conclusion about coverage. Switch to OpenStreetMap or zoom out to inspect overlays when the satellite basemap is blank. See [Esri imagery metadata](https://www.esri.com/arcgis-blog/products/arcgis-living-atlas/mapping/world-imagery-metadata-update).
+
+Wayanad also had a separate inference-input issue reported as invalid pixels. Check cloud/nodata masks and shared valid coverage across the four aligned scenes, then check whether the shared area can fit the model patch. Small structures are a hypothesis for missed building damage after inference, separate from tile availability and invalid pixels. ISRO has already assessed Wayanad with satellite imagery and monitored Assam flooding. A defensible contribution would be a reproducible evaluation of building damage in selected Indian settlements, with coverage, invalid-pixel and false-negative rates recorded separately. See the [ISRO 2024–25 annual report](https://www.isro.gov.in/media_isro/pdf/AnnualReport/Annual_Report_2024_25_Eng.pdf#page=51).
+
+| Case | Archive | Diagnostic observation |
+|---|---|---|
+| Palisades | [Saved run](backend/saved_runs/37740dc9329b4b96b04f18cbe373bd88) | Comparison baseline |
+| Valencia | [Saved run](backend/saved_runs/c42631b15a25408ea2803608ca263df7) | Comparison baseline |
+| Türkiye, central Antakya | [Saved run](backend/saved_runs/e5dc31b00ec640b1863f6ca3ee0b402c) | 639 mapped damage-layer features labeled intact, 9 damaged. Sentinel-1 Jan 28 / Feb 15 and Sentinel-2 Jan 25 / Feb 14, 2023. The stadium reference previously discussed shows Kahramanmaraş, so compare against the same Antakya footprint. |
+| Venezuela, Playa Grande | [Saved run](backend/saved_runs/5cc05be46b2544398d46ab88d8e4ea9b) | 43 mapped damage-layer features labeled intact, 2 damaged. Sentinel-1 Jun 6 / Jul 7 and Sentinel-2 May 28 / Jul 22, 2026. The reference comparison shows visible damage worth checking against the mapped coverage. |
+| Goalpara, Assam | [Road-failure run](backend/saved_runs/7940faeef4f84b5d8f57da4acaa4adb6) and [completed preset](backend/saved_runs/e95ad86e6bd34d44a9ba47a76a5dfa1e) | The partial run labeled 13 mapped damage-layer features intact. Its July 14 optical and July 28 radar snapshots may miss local peak flooding. Compare against same-date flood extent and the actual analysis footprint. |
+
+The partial archives keep their original failure statuses and include the selected area and date windows, source GeoTIFFs, prediction raster and map. Counts describe model output. For the earthquake cases, overlay matched building footprints from a reference assessment on the prediction raster and count damaged buildings missed **inside** the assessed coverage. Check the OSM road-fetch failure separately. The website and Flutter offer the Venezuela reference pair under **Before**, **After**, and **Compare** after opening the archive. See [Planet's event imagery](https://source.coop/planet/venezuela-earthquake-2026-06-24) and [HOT's Catia La Mar building assessment](https://huggingface.co/datasets/hotosm/venezuela_eq_2026/tree/main/catia_la_mar).
