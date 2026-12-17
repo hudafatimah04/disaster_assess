@@ -17,7 +17,7 @@ let map, presets, preset, bounds, coverage, result, picking = false, corner, bus
 const visible = new Set(["damage"]);
 
 async function request(url, payload) {
-  const response = await fetch(url, payload === undefined ? {} : {
+  const response = await fetch(url, payload === undefined ? {cache: "no-store"} : {
     method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(payload)
   });
   const data = await response.json();
@@ -385,7 +385,7 @@ async function assess(savedOnly) {
 
 function configureOptical(previews, base) {
   const phases = Object.keys(previews);
-  $("optical").hidden = !phases.length || (!base && !phases.every((phase) => previews[phase].url));
+  $("optical").hidden = !phases.length || (!base && !phases.every((phase) => previews[phase].url || previews[phase].path));
   $("optical-title").textContent = preset?.reference_previews || phases.some((phase) => previews[phase].path) ? "Reference imagery" : "Optical imagery";
   $("optical-images").replaceChildren();
   if ($("optical").hidden) return;

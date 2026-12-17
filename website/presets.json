@@ -165,7 +165,19 @@
         "file": "s2_2023-02-14_S2B_36SYF_20230214_0_L2A.tif"
       }
     ],
-    "partial": true
+    "partial": true,
+    "reference_previews": {
+      "before": {
+        "date": "2021-09-27",
+        "credit": "Maxar via Zanoletti et al., Figure 1 (Antakya)",
+        "url": "/saved/antakya/maxar-before.png"
+      },
+      "after": {
+        "date": "2023-02-15",
+        "credit": "Maxar via Zanoletti et al., Figure 1 (Antakya)",
+        "url": "/saved/antakya/maxar-after.png"
+      }
+    }
   },
   {
     "key": "venezuela",
@@ -214,6 +226,18 @@
         "file": "s2_2026-07-22_S2B_19PGM_20260722_0_L2A.tif"
       }
     ],
-    "partial": true
+    "partial": true,
+    "reference_previews": {
+      "before": {
+        "date": "Pre-earthquake",
+        "credit": "Planet / HOT OpenStreetMap Team (Catia La Mar)",
+        "url": "/saved/venezuela/skysat-before.jpg"
+      },
+      "after": {
+        "date": "Post-earthquake",
+        "credit": "Planet / HOT OpenStreetMap Team (Catia La Mar)",
+        "url": "/saved/venezuela/skysat-after.jpg"
+      }
+    }
   }
 ]
