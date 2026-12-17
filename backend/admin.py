@@ -263,10 +263,14 @@ def dispatch(handler, path, payload):
             "maxar-after.webp": "image/webp",
             "maxar-before.jpg": "image/jpeg",
             "maxar-after.jpg": "image/jpeg",
+            "maxar-before.png": "image/png",
+            "maxar-after.png": "image/png",
+            "skysat-before.jpg": "image/jpeg",
+            "skysat-after.jpg": "image/jpeg",
         }
         if status.is_file() and len(parts) == 4 and parts[3] in preview_types:
             filename = parts[3]
-            if filename.startswith("maxar-"):
+            if filename.startswith(("maxar-", "skysat-")):
                 image = SAVED / folder.name / "imagery" / filename
             else:
                 image = folder / filename

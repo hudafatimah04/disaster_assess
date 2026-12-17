@@ -96,6 +96,29 @@
     "run": "c42631b15a25408ea2803608ca263df7"
   },
   {
+    "key": "goalpara",
+    "title": "Goalpara flood",
+    "label": "Goalpara town, Assam",
+    "type": "flood",
+    "location": "Goalpara, Assam",
+    "bounds": [
+      90.61301910575013,
+      26.167964487031814,
+      90.62640869315247,
+      26.18367825775387
+    ],
+    "before": [
+      "2024-05-15",
+      "2024-06-05"
+    ],
+    "after": [
+      "2024-07-05",
+      "2024-08-15"
+    ],
+    "run": "e95ad86e6bd34d44a9ba47a76a5dfa1e",
+    "images": []
+  },
+  {
     "key": "antakya",
     "title": "2023 Türkiye earthquake - Antakya",
     "label": "Central Antakya, Hatay, Türkiye",
