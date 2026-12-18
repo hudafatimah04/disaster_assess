@@ -1,5 +1,7 @@
 # Disaster Assessment Studio
 
+Built with [pretrained xBD-S12 models](https://huggingface.co/collections/prs-eth/xbd-s12) from [Olivier Dietrich et al.](https://arxiv.org/abs/2511.05461).
+
 Compare satellite observations before and after an event, inspect predicted damage on building footprints, and explore how estimated debris and road access affect local severity. The MapLibre website and Flutter web app use the same Python assessment code.
 
 **Research and demonstration use.** A red building is a model prediction or a labelled scenario assumption. Road restrictions are estimates. Verify damage and road conditions independently before making response decisions.
@@ -167,6 +169,12 @@ $env:PYTHONPATH = "$PWD\backend;$PWD\pipeline_update;$PWD\pipeline_main\backend"
 
 See [field notes and earlier runs](FIELD_NOTES.md) for historical failure cases. The research page reports label coverage across 2,864 mapped buildings. Establishing accuracy gains requires independently verified building outcomes.
 
-## Credits
+## Model attribution and project contributions
+
+- **Original research and models.** Olivier Dietrich et al., [The Potential of Copernicus Satellites for Disaster Response: Retrieving Building Damage from Sentinel-1 and Sentinel-2](https://arxiv.org/abs/2511.05461). The authors provide the [inference and training code](https://github.com/prs-eth/xbd-s12), [xBD-S12 dataset](https://zenodo.org/records/18960454) and [pretrained checkpoints](https://huggingface.co/collections/prs-eth/xbd-s12).
+- **Studio integration.** This application runs the pretrained models on selected satellite scenes, aligns predictions with mapped building footprints and estimates road accessibility and local severity. The website and Flutter app expose these workflows and saved assessments. The original model training and published benchmark results belong to the research team.
+- **Code license.** The adapted upstream code retains Olivier Dietrich’s MIT copyright and permission notices in [pipeline_main/LICENSE](pipeline_main/LICENSE) and [pipeline_update/LICENSE](pipeline_update/LICENSE). See the [citation instructions](pipeline_update/README.md#citation) for research use.
+
+## Data and imagery credits
 
 The project integrates the [upstream xBD-S12 work](pipeline_update/README.md) and retains its [licence](pipeline_update/LICENSE). Satellite observations include Copernicus Sentinel data. Map and footprint sources include [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) and [Microsoft Global ML Building Footprints](https://github.com/microsoft/GlobalMLBuildingFootprints). The Chashoti comparison panels come from [NRSC / ISRO](https://ndem.nrsc.gov.in/documents/Disaster_Document/2025/JK/jkflood50dsc21082025_1000hrs/jkflood50dsc21082025_1000hrs_vap1.pdf). Reference images are for visual comparison only. Source datasets and imagery retain their respective terms.
