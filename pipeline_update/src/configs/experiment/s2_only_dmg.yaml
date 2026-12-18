@@ -1,0 +1,15 @@
+# @package _global_
+defaults:
+  - /base
+  - override /model: unet
+  - _self_
+
+run_name: s2_only_dmg
+task: multiclass
+
+data:
+  modalities:
+    - s2
+  s2_bands: all
+  pixels_buffer_around_buildings: 2
+  only_pre_disaster: false

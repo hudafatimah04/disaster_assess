@@ -9,11 +9,12 @@ import subprocess
 import sys
 import threading
 import time
-from datetime import date
+from datetime import date, datetime, timezone, timedelta
 from pathlib import Path
 from uuid import UUID, uuid4
 
 from live_routing import calculate_safe_route
+from latest_imagery import latest_imagery
 
 ROOT = Path(__file__).resolve().parent
 RUNS = ROOT / "assessment_runs"
@@ -45,19 +46,22 @@ def read(path):
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+def assessment_python():
+    venv = MAIN / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+    legacy_venv = LEGACY_MAIN / venv.relative_to(MAIN)
+    interpreter = next((str(path) for path in (venv, legacy_venv) if path.is_file()), sys.executable)
+    return os.environ.get("ASSESSMENT_PYTHON") or interpreter
+
+
 def run_worker(folder):
     try:
-        venv = MAIN / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
-        legacy_venv = LEGACY_MAIN / venv.relative_to(MAIN)
-        interpreter = next((str(path) for path in (venv, legacy_venv) if path.is_file()), sys.executable)
-        python = os.environ.get("ASSESSMENT_PYTHON") or interpreter
         with (folder / "worker.log").open("w", encoding="utf-8") as log:
             outcome = subprocess.run(
-                [python, "-u", str(ROOT / "assessment_worker.py"), str(MAIN), str(folder)],
+                [assessment_python(), "-B", "-u", str(ROOT / "assessment_worker.py"), str(MAIN), str(folder)],
                 cwd=MAIN, stdout=log, stderr=subprocess.STDOUT,
             )
         status = read(folder / "status.json")
-        if outcome.returncode or status["state"] != "complete":
+        if outcome.returncode or status["state"] not in ("complete", "waiting"):
             if status["state"] != "failed":
                 save(folder / "status.json", {**status, "state": "failed",
                      "message": "The assessment worker stopped. See worker.log in the run folder."})
@@ -78,7 +82,20 @@ def find_saved_assessment(config):
             if (state != "complete" and not (state == "failed" and folder.parent == SAVED)) or not (folder / "map.geojson").is_file():
                 continue
             previous = read(folder / "request.json")
-            if all(previous.get(key) == config[key] for key in fields):
+            if previous.get("sensor_mode", "paired") != config.get("sensor_mode", "paired"):
+                continue
+            # Saved previews remain discoverable after the rolling post window changes.
+            keys = fields[:-1] if config.get("sensor_mode") == "optical_pair" else fields
+            if config.get("sensor_mode") == "auto_best_available":
+                if state != "complete" or not previous.get("event_time_utc"):
+                    continue
+                requested = config.get("event_time_utc")
+                if requested and datetime.fromisoformat(previous["event_time_utc"]) != datetime.fromisoformat(requested):
+                    continue
+                keys = ("aoi", "aoi_crs", "disaster_type")
+            elif previous.get("event_time_utc"):
+                continue
+            if all(previous.get(key) == config[key] for key in keys):
                 matching.append((state == "complete", read(folder / "map.geojson").get("studio_report_version", 0),
                                  status_file.stat().st_mtime, UUID(folder.name).hex))
         except (OSError, TypeError, ValueError):
@@ -100,11 +117,56 @@ def earth_engine_project():
 def start(payload):
     if not isinstance(payload, dict):
         raise ValueError("Send an assessment object.")
-    windows = [payload["before"], payload["after"]]
+    if payload.get("optical_retry"):
+        parent = RUNS / UUID(str(payload["optical_retry"])).hex
+        status = read(parent / "status.json")
+        config = read(parent / "request.json")
+        if status.get("state") != "failed" or not status.get("optical_retry") or config["sensor_mode"] != "paired":
+            raise ValueError("This run is not eligible for an optical-only retry.")
+        config.update(sensor_mode="optical_pair", allow_unvalidated_sar_placeholder=True,
+                      allow_masked_pixels=True, force_full_predictions=False, earth_engine_project=None)
+        return launch(config)
+    mode = payload.get("sensor_mode", "paired")
+    if mode not in ("paired", "optical_pair", "sar_pair", "live"):
+        raise ValueError("Unsupported sensor mode.")
+    live = mode == "live"
+    if live and payload.get("saved_only") is True:
+        raw = payload.get("event_time_utc")
+        if raw and (not isinstance(raw, str) or datetime.fromisoformat(raw).tzinfo is None):
+            raise ValueError("Choose a valid event time or clear it for the latest saved run.")
+        saved_id = find_saved_assessment({
+            "sensor_mode": "auto_best_available", "event_time_utc": raw,
+            "disaster_type": str(payload.get("type") or "disaster")[:60],
+            "aoi": payload.get("bounds"), "aoi_crs": "EPSG:4326",
+        })
+        if saved_id is None:
+            raise ValueError("No saved live result matches. Check the selected area and type, or clear the event time.")
+        return {"id": saved_id, "saved": True}
+    recent = mode == "optical_pair" and not live
+    windows = [payload.get("before"), payload.get("after")]
+    if live:
+        raw = payload.get("event_time_utc")
+        if not isinstance(raw, str) or "T" not in raw:
+            raise ValueError("Enter the disaster date and time, including the time zone.")
+        event = datetime.fromisoformat(raw)
+        if event.tzinfo is None:
+            raise ValueError("The disaster time must include a UTC offset.")
+        event = event.astimezone(timezone.utc)
+        now = datetime.now(timezone.utc)
+        if event >= now:
+            raise ValueError("The disaster must be in the past.")
+        day = event.date()
+        windows = [[(day - timedelta(days=30)).isoformat(), (day - timedelta(days=1)).isoformat()],
+                   [day.isoformat(), now.date().isoformat()]]
+        mode = "auto_best_available"
+    elif recent:
+        today = date.today()
+        start_day = max(today - timedelta(days=29), date.fromisoformat(windows[0][1]) + timedelta(days=1))
+        windows[1] = [start_day.isoformat(), today.isoformat()]
     if any(not isinstance(window, list) or len(window) != 2 for window in windows):
         raise ValueError("Choose a start and end date for both imagery windows.")
     first, second, third, fourth = (date.fromisoformat(value) for window in windows for value in window)
-    if not first <= second < third <= fourth <= date.today():
+    if not first <= second < third <= fourth <= (now.date() if live else date.today()):
         raise ValueError("The before window must end before the after window starts, and dates must be in the past.")
     west, south, east, north = (float(value) for value in payload["bounds"])
     if not (-180 <= west < east <= 180 and -80 <= south < north <= 80):
@@ -117,15 +179,31 @@ def start(payload):
         "aoi": [west, south, east, north], "aoi_crs": "EPSG:4326",
         "pre_date_range": [first.isoformat(), second.isoformat()],
         "post_date_range": [third.isoformat(), fourth.isoformat()],
-        "earth_engine_project": earth_engine_project(),
+        "sensor_mode": mode,
+        "selection_policy": "latest_valid" if recent else "clearest_then_midpoint",
+        "allow_unvalidated_sar_placeholder": recent,
+        "allow_masked_pixels": recent,
+        "force_full_predictions": not recent and payload.get("force_full_predictions", True) is True,
+        "max_cloud_cover": 100.0,  # Whole tile. Enforce the threshold on the selected area.
+        "min_aoi_valid_percent": 90.0,
+        "s1_provider": "gee",
+        "s2_provider": os.environ.get("ASSESSMENT_S2_PROVIDER", "earth-search"),
+        "earth_engine_project": earth_engine_project() if not recent else None,
         "local_data_dirs": [str(Path(p).resolve()) for p in os.environ.get("ASSESSMENT_LOCAL_DATA", "").split(os.pathsep) if p],
     }
+    if live:
+        config.update(event_time_utc=event.isoformat(), selection_policy="latest_valid",
+                      s2_provider=os.environ.get("ASSESSMENT_S2_PROVIDER", "auto"))
     config["local_data_dirs"].extend(str(path.resolve()) for path in SAVED.glob("*/imagery") if path.is_dir())
     if payload.get("saved_only") is True:
         saved_id = find_saved_assessment(config)
         if saved_id is None:
             raise ValueError("No finished result matches this region and dates. Run an assessment first.")
         return {"id": saved_id, "saved": True}
+    return launch(config)
+
+
+def launch(config):
     with LOCK:
         if ACTIVE:
             raise ValueError("An assessment is already running on this computer.")
@@ -152,8 +230,13 @@ def route_assessment(assessment_id, payload):
         raise ValueError("Routes are available only for completed assessments.")
     if not isinstance(payload, dict):
         raise ValueError("Send origin and destination coordinates.")
+    result = read(map_path)
+    if result.get("experimental"):
+        raise ValueError("Experimental previews cannot be used for routing.")
+    if result.get("routing_unavailable"):
+        raise ValueError(result["routing_unavailable"])
     return calculate_safe_route(
-        read(map_path),
+        result,
         payload.get("origin"),
         payload.get("destination"),
     )
@@ -204,6 +287,12 @@ def dispatch(handler, path, payload):
     if origin:
         if urlsplit(origin).hostname not in ("localhost", "127.0.0.1", "::1"):
             raise PermissionError("Open the administrator app on localhost.")
+    if handler.command == "GET" and path == "/admin/assessment-modes":
+        handler.send_json({"modes": ["paired", "optical_pair", "sar_pair"], "recent_imagery": True, "live": True})
+        return
+    if handler.command == "POST" and path == "/admin/latest-imagery":
+        handler.send_json(latest_imagery(payload, assessment_python()))
+        return
     if handler.command == "GET" and path in (
         "/admin/reference/venezuela-earthquakes-2026/skysat-before.jpg",
         "/admin/reference/venezuela-earthquakes-2026/skysat-after.jpg",
@@ -257,6 +346,8 @@ def dispatch(handler, path, payload):
             handler.send_json(value)
             return
         preview_types = {
+            "isro-before.png": "image/png",
+            "isro-after.png": "image/png",
             "optical-before.png": "image/png",
             "optical-after.png": "image/png",
             "maxar-before.webp": "image/webp",
@@ -270,7 +361,7 @@ def dispatch(handler, path, payload):
         }
         if status.is_file() and len(parts) == 4 and parts[3] in preview_types:
             filename = parts[3]
-            if filename.startswith(("maxar-", "skysat-")):
+            if filename.startswith(("maxar-", "skysat-", "isro-")):
                 image = SAVED / folder.name / "imagery" / filename
             else:
                 image = folder / filename

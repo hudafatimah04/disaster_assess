@@ -1,0 +1,28 @@
+{
+  "location": "Chashoti, Kishtwar, Jammu and Kashmir",
+  "disaster_type": "flood",
+  "aoi": [
+    76.2725,
+    33.3735,
+    76.286,
+    33.385
+  ],
+  "aoi_crs": "EPSG:4326",
+  "pre_date_range": [
+    "2025-07-15",
+    "2025-08-13"
+  ],
+  "post_date_range": [
+    "2025-08-15",
+    "2025-09-14"
+  ],
+  "sensor_mode": "paired",
+  "selection_policy": "clearest_then_midpoint",
+  "allow_unvalidated_sar_placeholder": false,
+  "allow_masked_pixels": false,
+  "force_full_predictions": true,
+  "max_cloud_cover": 100.0,
+  "min_aoi_valid_percent": 90.0,
+  "s1_provider": "gee",
+  "s2_provider": "earth-search"
+}

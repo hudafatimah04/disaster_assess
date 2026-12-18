@@ -41,7 +41,7 @@ def parse_damage_geotiff(tif_path: str, *, allow_empty: bool = False) -> gpd.Geo
         with rasterio.open(tif_path) as src:
             image = src.read(1, masked=True)
             valid_pixels = image.compressed()
-            unsupported = set(map(int, set(valid_pixels))) - set(DAMAGE_CLASSES) - {0}
+            unsupported = set(map(int, set(valid_pixels))) - set(DAMAGE_CLASSES) - {0, 99}
             if unsupported:
                 raise ValueError(f"Unsupported damage class value(s) in TIFF: {sorted(unsupported)}")
 

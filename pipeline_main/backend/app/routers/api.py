@@ -133,6 +133,10 @@ def _resolve_damage_raster_path(tif_path: str) -> Path:
         ) from error
     if not resolved_path.is_file():
         raise HTTPException(status_code=404, detail="Damage GeoTIFF file was not found.")
+    import rasterio
+    with rasterio.open(resolved_path) as raster:
+        if raster.tags().get("experimental_sar_placeholder") == "true":
+            raise HTTPException(status_code=400, detail="Experimental previews cannot be loaded for operational routing.")
     return resolved_path
 
 

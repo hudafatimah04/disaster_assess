@@ -7,20 +7,21 @@
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.14.0/dist/maplibre-gl.css">
 <link rel="stylesheet" href="/studio.css">
 <script defer src="https://unpkg.com/maplibre-gl@5.14.0/dist/maplibre-gl.js"></script>
-<script defer src="/studio.js?v=saved-imagery"></script>
+<script defer src="/studio.js?v=local-archive-2"></script>
 </head>
 <body>
-<header><div class="brand"><span class="mark" aria-hidden="true"></span><h1>Disaster Assessment Studio</h1></div><span class="header-note">Historical assessments</span></header>
+<header><div class="brand"><span class="mark" aria-hidden="true"></span><h1>Disaster Assessment Studio</h1></div><nav class="studio-nav"><a href="/research.html" target="_blank" rel="noopener">Research &#8599;</a><button id="latest-open" type="button" disabled>Latest satellite imagery</button></nav></header>
 <main>
   <section class="map-area" aria-label="Assessment map">
     <div class="map-canvas">
     <div id="map"></div>
     <div class="map-tag"><span></span><select id="basemap" aria-label="Basemap" disabled><option value="satellite">Satellite</option><option value="osm">OpenStreetMap</option></select><label class="place-label-toggle"><input type="checkbox" id="place-labels" checked disabled> Place names</label></div>
     <p id="map-message" hidden role="status"></p>
-    <div class="legend" aria-label="Map legend"><span><i style="--dot:#80dcff"></i>Selected area</span><span id="coverage-key" hidden><i style="--dot:#bd9aff"></i>Assessed coverage</span><span data-legend-layer="damage" hidden><i style="--dot:#16a6df"></i>Predicted intact</span><span data-legend-layer="damage" hidden><i style="--dot:#ee414e"></i>Damaged</span><span id="unclassified-key" hidden><i style="--dot:#9ca3af"></i>Unclassified</span><span data-legend-layer="debris" hidden><i style="--dot:#ffbc62"></i>Estimated debris</span><span data-legend-layer="road" hidden><i style="--dot:#ff547b"></i>Solid red: restriction · Dashed red: caution</span></div>
+    <div class="legend" aria-label="Map legend"><span><i style="--dot:#80dcff"></i>Selected area</span><span id="coverage-key" hidden><i style="--dot:#bd9aff"></i>Assessed coverage</span><span data-legend-layer="damage" hidden><i style="--dot:#16a6df"></i>Predicted intact</span><span data-legend-layer="damage" hidden><i style="--dot:#ee414e"></i><span id="damage-label">Damaged</span></span><span id="unclassified-key" hidden><i style="--dot:#9ca3af"></i>Unclassified</span><span data-legend-layer="debris" hidden><i style="--dot:#ffbc62"></i>Estimated debris</span><span data-legend-layer="road" hidden><i style="--dot:#ff547b"></i>Solid red: restriction · Dashed red: caution</span></div>
     </div>
   </section>
   <aside>
+      <strong id="preview-warning" role="alert" hidden>Unvalidated experimental preview - No real SAR. Do not use for triage.</strong>
     <section id="feature-report" hidden>
       <div class="section-title"><h2>Map report</h2><button id="back-to-assessment">Back to assessment</button></div>
       <div id="inspection" class="inspection" aria-live="polite"></div>
@@ -37,9 +38,22 @@
         <label>Before start<input id="before-start" type="date" required></label><label>Before end<input id="before-end" type="date" required></label>
         <label>After start<input id="after-start" type="date" required></label><label>After end<input id="after-end" type="date" required></label>
       </div>
+      <label><input type="checkbox" id="full-grid" checked> Full-grid fallback for standard runs</label>
+      <small>Fill masked inputs for inference. Exclude those pixels from building counts.</small>
       <div class="row actions"><button id="run" type="submit" class="primary">Run assessment</button><button id="saved" type="button">Open saved result</button></div>
+      <h2>Live Disaster Assessment</h2>
+      <label>Disaster time (local to this device) <span id="zone"></span>
+        <input type="datetime-local" id="occurred" step="1"></label>
+      <label>Disaster type <input id="live-type" maxlength="60"></label>
+      <small>Uses the selected area and automatic dates. Only captures after the event qualify. Optical-only previews are unvalidated.</small>
+      <div class="row actions"><button type="button" id="live">Run live assessment</button><button type="button" id="live-saved">Open saved live result</button></div>
+      <small>Leave the time blank to open the latest saved live result for this area and disaster type.</small>
+      <label><input type="checkbox" id="monitor"> Retry every 30 minutes while waiting with this page open</label>
+      <button type="button" class="quiet" id="recent-saved">Open older optical preview</button>
     </form>
+    <button type="button" class="quiet" id="optical-retry" hidden>Run optical only for this failed assessment (experimental)</button>
     <section id="status" aria-live="polite" hidden><strong id="step"></strong><progress id="progress" max="8" value="0"></progress><p id="message"></p></section>
+    <section id="live-evidence" hidden aria-live="polite"></section>
       <section id="optical" hidden>
         <h2 id="optical-title">Optical imagery</h2>
         <div id="optical-controls" class="layers"></div>
@@ -47,7 +61,7 @@
       </section>
     <section id="results" hidden>
       <div class="section-title"><h2>Assessment results</h2><button id="fit" class="quiet">Fit coverage</button></div>
-      <p id="classification-note" class="muted" hidden>Gray buildings are unclassified. Saved scores and totals still use the assessment labels.</p>
+      <p id="classification-note" class="muted" hidden>Color only. Saved calculations stay unchanged.</p>
       <div id="layers" class="layers"></div>
       <div id="notes"></div>
       <details>
@@ -64,6 +78,17 @@
     </section>
   </aside>
 </main>
+<dialog id="latest-viewer" aria-labelledby="latest-title">
+  <form method="dialog" class="section-title"><h2 id="latest-title">Latest satellite imagery</h2><button>Close</button></form>
+  <p class="muted">Search Sentinel-2 over the current map selection.</p>
+  <p id="latest-bounds" class="muted"></p>
+  <div class="row">
+    <button id="latest-region" type="button">Select region on map</button>
+    <button id="latest-fetch" type="button" class="primary">Fetch latest clear image</button>
+  </div>
+  <p id="latest-status" role="status"></p>
+  <div id="latest-result"></div>
+</dialog>
 <dialog id="optical-viewer" aria-labelledby="optical-viewer-caption">
   <form method="dialog"><button autofocus>Close</button></form>
   <img id="optical-viewer-image" alt="">

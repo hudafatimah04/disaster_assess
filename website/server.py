@@ -43,7 +43,9 @@ class Handler(SimpleHTTPRequestHandler):
                     if target.resolve().is_relative_to(run.resolve()) and target.is_file():
                         return str(target)
             return str(ROOT / "missing")
-        if url in ("/", "/index.html", "/studio.css", "/studio.js", "/presets.json"):
+        if url in ("/", "/index.html", "/studio.css", "/studio.js", "/presets.json",
+                   "/research.html", "/research/style.css", "/research/palisades.png",
+                   "/research/valencia.png", "/research/kashmir.png"):
             return super().translate_path(path)
         return str(ROOT / "missing")
 
@@ -57,7 +59,7 @@ class Handler(SimpleHTTPRequestHandler):
     def do_POST(self):
         try:
             path = urlsplit(self.path).path
-            if path != "/admin/assessments":
+            if path not in ("/admin/assessments", "/admin/latest-imagery"):
                 self.send_json({"error": "Unknown endpoint."}, 404)
                 return
             length = int(self.headers.get("Content-Length", "0"))

@@ -15,6 +15,11 @@ aside{overflow:auto;padding:23px;background:linear-gradient(145deg,#172336,var(-
 #optical-viewer form { display: flex; justify-content: flex-end; margin-bottom: 10px; }
 #optical-viewer img { display: block; width: 100%; height: min(72dvh, 800px); object-fit: contain; }
 #optical-viewer-caption { margin: 10px 0 0; color: var(--muted); }
+#latest-viewer { width: min(94vw, 780px); max-height: 94dvh; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--text); }
+#latest-viewer::backdrop { background: #050b14d9; }
+#occurred, #live-type { display:block; width:100%; padding:8px; margin:6px 0 12px; }
+#latest-result { overflow-wrap: anywhere; }
+#latest-result img { display: block; width: 100%; height: min(52dvh, 540px); object-fit: contain; margin: 12px auto 0; cursor: zoom-in; }
 #zone-breakdown span { padding: 6px; }
 h1, h2, .inspection strong { font-family: Georgia, "Times New Roman", serif; }
 h1 { letter-spacing: normal; }
@@ -24,3 +29,6 @@ h1 { letter-spacing: normal; }
 #metrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 #zone-breakdown { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; font-size: .8rem; color: var(--muted); }
 #feature-report .inspection { margin-top: 12px; font-size: .92rem; }
+.studio-nav{display:flex;gap:16px;align-items:center;font-size:.84rem;font-weight:650}.studio-nav a{white-space:nowrap;text-decoration:none}.studio-nav a:hover{text-decoration:underline}
+@media(max-width:660px){header{flex-wrap:wrap;height:auto;gap:8px;padding:12px 18px}.studio-nav{width:100%;justify-content:space-between}}
+#live-evidence{border:1px solid #325668;border-radius:10px;padding:14px;margin-top:14px;background:#0d1828;line-height:1.5;font-size:.9rem}#live-evidence h2{margin:12px 0 4px}#live-evidence h2:first-child{margin-top:0}#live-evidence strong{display:block;color:var(--accent);margin-top:10px}#live-evidence small{color:var(--muted);display:block;overflow-wrap:anywhere}#live-evidence p{margin:10px 0;font-size:.83rem}

@@ -1,0 +1,6 @@
+NRSC/ISRO map, both comparison panels (reference only)
+https://ndem.nrsc.gov.in/documents/Disaster_Document/2025/JK/jkflood50dsc21082025_1000hrs/jkflood50dsc21082025_1000hrs_vap1.pdf
+Microsoft Global ML Building Footprints, India 123103302, release 2026-02-03, ODbL
+https://github.com/microsoft/GlobalMLBuildingFootprints
+OpenStreetMap contributors, ODbL https://www.openstreetmap.org/copyright
+https://api.openstreetmap.org/api/0.6/map?bbox=76.2675,33.3685,76.291,33.390

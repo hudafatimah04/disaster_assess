@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Research &amp; Technical Contributions | Disaster Assessment Studio</title>
+<link rel="stylesheet" href="research/style.css?v=contributions">
+</head>
+<body>
+<header><nav><a href="index.html" class="brand"><i></i>Disaster Assessment Studio</a><a href="index.html">← Assessment map</a></nav></header>
+<main>
+
+<div class="hero">
+<small>Disaster Assessment Studio &nbsp; / &nbsp; Project research</small>
+<h1>Research &amp; Technical Contributions</h1>
+<p>How soon can we get a usable image after a disaster? And once we have it, which buildings can the model assess?</p>
+<div class="links"><a href="#sources">Acquisition methods ↓</a><a href="#study">Field results ↓</a><a href="#limits">Research gaps ↓</a></div>
+</div>
+<section id="delays">
+<small>01 &nbsp; / &nbsp; Satellite acquisition challenges</small>
+<h2>Where does the wait happen?</h2>
+<div class="timeline">
+<div><b>Satellite revisit</b><div class="steps">Disaster <em>→</em> Next overpass <em>→</em> Capture</div>
+<p>Sentinel-1 and Sentinel-2 follow orbital schedules. Searching more catalogues cannot make a satellite pass sooner.</p></div>
+<div><b>Data availability</b><div class="steps">Capture <em>→</em> Processing <em>→</em> Publication <em>→</em> Access</div>
+<p>Providers can publish the same pass at different times. We added more discovery routes so the app can find a usable scene as soon as one source offers it.</p></div>
+</div>
+</section>
+<section id="sources">
+<small>02 &nbsp; / &nbsp; Multi-source imagery acquisition</small>
+<h2>One region, multiple ways to find imagery</h2>
+<p>We expanded a local and Google Earth Engine workflow with two optical catalogues and periodic monitoring. The system checks existing files first and searches online for missing inputs.</p>
+<div class="scroll" tabindex="0" aria-label="Acquisition methods and access requirements"><table class="methods">
+<thead><tr><th>Method</th><th>Sensor</th><th>What it does</th><th>Access</th></tr></thead><tbody>
+<tr><th>Local discovery</th><td>Sentinel-1 &amp; 2</td><td>Reuses files that match the area, dates, bands and quality requirements.</td><td>Local files</td></tr>
+<tr><th>Google Earth Engine</th><td>Sentinel-1 &amp; 2</td><td>Supplies calibrated radar for the standard model. Earlier workflows also used optical data.</td><td>Authorised project</td></tr>
+<tr><th>Element 84 Earth Search</th><td>Sentinel-2</td><td>Searches the STAC catalogue and retrieves public optical bands for the selected area.</td><td>Public access</td></tr>
+<tr><th>Copernicus Data Space (CDSE)</th><td>Sentinel-1 &amp; 2</td><td>Finds recent radar and optical products. Downloads optical crops.</td><td>Public search · S3 credentials for downloads</td></tr>
+<tr><th>Near-real-time monitoring</th><td>Sentinel-1 &amp; 2</td><td>Rechecks catalogues while waiting for a suitable post-event scene.</td><td>Same access as each source</td></tr>
+</tbody></table></div>
+<p class="note">We can discover CDSE radar products. Direct use of uncalibrated radar in place of calibrated Earth Engine inputs remains unvalidated.</p>
+<div class="flow" aria-label="Assessment workflow"><b>Selected area</b><i>→</i><b>Local files or catalogues</b><i>→</i><b>Timing &amp; quality checks</b><i>→</i><b>AI inference</b><i>→</i><b>GIS alignment &amp; eligible severity analysis</b></div>
+<h3>How long did imagery take to appear?</h3>
+<div class="scroll" tabindex="0" aria-label="Observed availability times"><table class="times">
+<thead><tr><th>Provider</th><th>Sensor</th><th>Observed delay</th><th>Measured from</th></tr></thead>
+<tbody>
+<tr><th>Earth Search</th><td>Sentinel-2</td><td>2.9–4.7 hours</td><td>Satellite capture</td></tr>
+<tr><th>Copernicus</th><td>Sentinel-2</td><td>2.6–3.7 hours</td><td>Satellite capture</td></tr>
+<tr><th>Copernicus</th><td>Sentinel-1</td><td>0.8–6.8 hours</td><td>Satellite capture</td></tr>
+<tr><th>Google Earth Engine</th><td>Sentinel-1</td><td>About 2 days</td><td>Product availability</td></tr>
+</tbody></table></div>
+<p class="note">These are team observations, not delivery guarantees. Earth Engine uses a different starting point, so its delay cannot be compared directly with the other three.</p>
+</section>
+<section id="live">
+<small>03 &nbsp; / &nbsp; Near-real-time assessment</small>
+<h2>What if radar is still missing?</h2>
+<p>Live Disaster Assessment checks capture times against the event. A recent image taken before the event cannot serve as the after image. Without a usable post-event observation, the system waits.</p>
+<div class="scroll" tabindex="0" aria-label="Model input comparison"><table class="methods">
+<thead><tr><th>Input or output</th><th>Standard paired assessment</th><th>Optical-only preview</th></tr></thead><tbody>
+<tr><th>Sentinel-1 radar</th><td>Real before and after images</td><td>Synthetic placeholder</td></tr>
+<tr><th>Sentinel-2 optical</th><td>Real before and after images</td><td>Real before and after images</td></tr>
+<tr><th>AI model</th><td>Original multimodal model</td><td>Same model with missing radar</td></tr>
+<tr><th>Result</th><td>Building labels and severity where supporting data permits</td><td>Experimental building preview only</td></tr>
+</tbody></table></div>
+<aside><b>Preview limitation.</b> When both optical images are available, the preview lets us inspect changes while we wait for radar. It is unvalidated and unsuitable for reliable damage classification, rescue prioritisation or routing.</aside>
+</section>
+<section class="intro" id="resolution">
+<div><small>04 &nbsp; / &nbsp; Building resolution challenges</small>
+<h2>When buildings are smaller than a pixel</h2>
+<p>A 10 m Sentinel-2 pixel covers 100 m². Chashoti’s median mapped building covers 67.1 m². One pixel can mix a roof with nearby trees, roads or other buildings.</p>
+<h3>How we tackle it</h3>
+<ul>
+<li><strong>Check the selected area.</strong> We use Sentinel-2’s scene classification layer (SCL) to check cloud and shadow cover over the settlement itself. We require at least 90% usable area.</li>
+<li><strong>Search multiple sources.</strong> We check local files and search Earth Search or Copernicus for a suitable optical image when one is missing.</li>
+<li><strong>Combine radar and optical imagery.</strong> In paired assessments, Sentinel-1 radar adds information about surface changes even through clouds.</li>
+<li><strong>Handle missing pixels.</strong> The optional full-grid fallback lets processing continue. We keep a mask so filled pixels remain unknown.</li>
+<li><strong>Match predictions to building outlines.</strong> We assign each mapped footprint the label with the greatest overlap. If no label overlaps, the footprint stays unclassified in the original results.</li>
+</ul></div>
+<figure class="pixel"><svg viewBox="0 0 300 155" role="img" aria-label="A square of area 67 square metres fits inside one ten by ten metre pixel.">
+<path stroke="#607b90" fill="none" d="M0 18H300M0 138H300M90 0V155M210 0V155" stroke-dasharray="4 4"/>
+<rect x="90" y="18" width="120" height="120" stroke="#8df1e3" fill="#8df1e313"/>
+<rect x="101" y="29" width="98" height="98" fill="#8df1e3"/>
+<text x="150" y="84" text-anchor="middle" fill="#0d1927" font-size="20" font-weight="bold">67 m²</text>
+<text x="220" y="83" fill="#c3d7e6" font-size="14">10 m</text></svg>
+<figcaption>Chashoti’s median footprint inside a 100 m² Sentinel-2 pixel, drawn to scale as a square.</figcaption></figure>
+
+<aside style="grid-column:1 / -1">
+<h3 style="margin-top:0">What still limits us</h3>
+<ul>
+<li><strong>Small roofs can still blend together.</strong> Clearer scenes and a 4 m processing grid cannot reveal detail the satellite never captured.</li>
+<li><strong>Building outlines cannot separate a shared signal.</strong> Neighbouring buildings may receive the same prediction. Missing or outdated outlines can also leave gaps.</li>
+<li><strong>Unclassified means unknown.</strong> We cannot infer damage or safety from a missing label. We need independent building inspections to measure whether accuracy improves.</li>
+</ul>
+</aside>
+</section>
+<section id="study">
+<small>05 &nbsp; / &nbsp; Comparative field study</small>
+<h2>Three saved assessments, 2,864 buildings</h2>
+<div class="legend"><span>Predicted intact</span><span>Predicted damaged</span><span>Unclassified</span></div>
+<div class="maps">
+<figure><a href="research/palisades.png"><img src="research/palisades.png" alt="Palisades saved footprint map with many grey unclassified buildings"></a><figcaption><b>Palisades</b>California, USA · Wildfire</figcaption></figure>
+<figure><a href="research/valencia.png"><img src="research/valencia.png" alt="Paiporta saved flood result showing adjoining rows of buildings"></a><figcaption><b>Valencia</b>Paiporta, Spain · Flood</figcaption></figure>
+<figure><a href="research/kashmir.png"><img src="research/kashmir.png" alt="Chashoti saved result with 66 mapped footprints"></a><figcaption><b>Kashmir</b>Chashoti, India · Cloudburst</figcaption></figure>
+</div>
+<p class="note">Select a map to enlarge it. Screenshots show the saved footprint layers using the original model labels. The historical Chashoti scenario counts 36 unknowns as damaged, raising the total from 3 to 39. Live results keep unknowns separate.</p>
+<div class="scroll" tabindex="0" aria-label="Building measurements by site"><table>
+<thead><tr><th>Saved region</th><th>Buildings</th><th>Median area</th><th>Under 100 m²</th><th>Unclassified</th></tr></thead>
+<tbody>
+<tr><th>Palisades</th><td>472</td><td>272.1 m²</td><td>16.1%</td><td>396 (83.9%)</td></tr>
+<tr><th>Valencia</th><td>2,326</td><td>121.5 m²</td><td>44.2%</td><td>1,277 (54.9%)</td></tr>
+<tr><th>Kashmir</th><td>66</td><td>67.1 m²</td><td>81.8%</td><td>36 (54.5%)</td></tr>
+</tbody></table></div>
+
+<h3>Unclassified share by building size</h3>
+<div class="split">
+<div class="chart">
+<div class="key"><span>Below 100 m²</span><span>100 m² or larger</span></div>
+<b>Palisades</b><div class="bar" style="--v:97.4%">97.4%</div><div class="bar" style="--v:81.3%">81.3%</div>
+<b>Valencia</b><div class="bar" style="--v:71%">71.0%</div><div class="bar" style="--v:42.2%">42.2%</div>
+<b>Kashmir</b><div class="bar" style="--v:61.1%">61.1%</div><div class="bar" style="--v:25%">25.0%</div>
+</div>
+<ul>
+<li><strong>All three sites showed the same pattern.</strong> Smaller footprints went unclassified more often. In Chashoti, that was 33 of 54 smaller buildings and 3 of 12 larger ones.</li>
+<li><strong>Size explains only part of the pattern.</strong> Palisades had the largest median footprint and the most missing labels proportionally.</li>
+<li><strong>Three sites cannot establish a regional bias.</strong> Hazard, terrain, image dates and footprint quality differ. Only 12 Kashmir buildings were in the larger group.</li>
+</ul></div>
+<details><summary>How we counted buildings</summary>
+<p>We measured saved footprint polygons in an equal-area projection (EPSG:6933). We used each original building label before scenario adjustments. Unclassified means no model damage class was assigned to that footprint. A missing label does not establish actual damage.</p>
+<p>Counts of unclassified buildings in each size group, smaller then larger — Palisades 74/76 and 322/396, Valencia 729/1,027 and 548/1,299, Kashmir 33/54 and 3/12. These rates measure label coverage. Accuracy requires independently verified building outcomes.</p></details>
+
+</section>
+<section id="quality">
+<small>06 &nbsp; / &nbsp; Improved imagery selection</small>
+<h2>A clearer view of the selected area</h2>
+<div class="quality">
+<div><h3>Local cloud screening</h3>
+<p>We check the Sentinel-2 scene classification layer inside the selected area instead of relying on a whole-tile cloud score. The viewer requires at least 90% usable area.</p>
+<div class="quality-row"><b>17 Dec 2026</b><meter min="0" max="100" value="31.5">31.5%</meter><strong>31.5%</strong></div>
+<div class="quality-row"><b>14 Dec 2026</b><meter min="0" max="100" value="99.5">99.5%</meter><strong>99.5%</strong></div>
+<p class="note">Chashoti viewer · Usable area rose by 68 percentage points when we selected the older scene. This December check is separate from the August 2025 flood assessment.</p></div>
+<div><h3>Optional full-grid inference</h3>
+<ul><li>Missing pixels can prevent the model from processing an entire area.</li><li>We temporarily fill invalid inputs with neutral values derived from each band’s model normalisation statistics.</li>
+<li>We retain the validity mask, record the filled share and flag those pixels as unknown.</li></ul>
+<p class="note">This lets processing continue. Neither filling gaps nor resampling onto a 4 m grid adds native satellite detail.</p></div>
+</div>
+</section>
+<section id="limits">
+<small>07 &nbsp; / &nbsp; Research gaps and limitations</small>
+<h2>What the evidence leaves open</h2>
+<article><a href="https://arxiv.org/abs/2511.05461">Dietrich et al. · xBD-S12 ↗</a><p>Sentinel imagery can reveal broad damage patterns. How reliably can the model label individual roofs smaller than a pixel?</p></article>
+<article><a href="https://www.mdpi.com/2072-4292/18/10/1529">Geographic bias in damage assessment ↗</a><p>Across 17 disaster sites, performance varied with geography. Our comparison separates buildings by size within each site to examine one possible factor.</p></article>
+<article><a href="https://ris.utwente.nl/ws/portalfiles/portal/30133835/Kuffer2013analysing.pdf">Kuffer et al. · Mumbai settlements ↗</a><p>The study documents differences in settlement density and building form. Testing how those features affect damage labels in mountain villages remains an open question.</p></article>
+
+<aside><b>What still needs testing?</b> A clearer image and more classified footprints do not prove higher accuracy. Compare single-source and multi-source runs on the same buildings against independent damage surveys. Report time to usable imagery, label coverage and damage F1 separately.</aside>
+</section>
+<footer>Saved maps · OpenStreetMap contributors and Microsoft Global ML Building Footprints <a href="#">Back to top ↑</a></footer>
+</main></body></html>

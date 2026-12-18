@@ -1,0 +1,1 @@
+{"location": "Paiporta, Valencia, Spain", "aoi": [-0.426, 39.411, -0.401, 39.436], "aoi_crs": "EPSG:4326", "disaster_type": "flood", "sensor_mode": "auto_best_available", "event_time_utc": "2026-12-13T18:42:00+00:00", "pre_date_range": ["2026-11-13", "2026-12-12"], "post_date_range": ["2026-12-13", "2026-12-18"]}

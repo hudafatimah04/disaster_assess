@@ -18,6 +18,17 @@ DAMAGED = {"damaged", "minor-damage", "major-damage", "destroyed"}
 INTACT = {"intact", "no-damage"}
 
 
+def apply_damage_assumption(buildings, *, live=False):
+    """Apply the studio scenario after GIS alignment, retaining the original labels."""
+    adjusted = buildings.copy()
+    adjusted["model_damage_class"] = buildings["damage_class"]
+    if live:
+        return adjusted, 0
+    unknown = adjusted["model_damage_class"].eq("unclassified") & adjusted["footprint"].eq(True)
+    adjusted.loc[unknown, "damage_class"] = "damaged"
+    return adjusted, int(unknown.sum())
+
+
 def facility_type(properties):
     for key, values in ESSENTIAL.items():
         value = properties.get(key)
@@ -53,28 +64,24 @@ def update_report(result):
             p["facility_type"] = category
             facilities.append(feature)
         elif p["kind"] == "damage":
-            if p.get("damage_class") == "unclassified":
-                p.update(model_damage_class="unclassified", damage_class="damaged")
             buildings.append(feature)
         features.append(feature)
     result["features"] = features
     shapes = [geometry(f) for f in buildings]
     classes = [f["properties"].get("damage_class") for f in buildings]
     tree = STRtree(shapes)
-    proximity = STRtree([g.buffer(8) for g, f in zip(shapes, buildings)
-                         if f["properties"].get("model_damage_class") == "unclassified"])
     facility_tree = STRtree([geometry(f) for f in facilities])
     zones, roads = Counter(), Counter()
     impacted = set()
     for feature in features:
         p = feature["properties"]
         if p["kind"] == "road":
+            p["damage_proximity"] = bool(not p.get("is_blocked") and (
+                p.get("damage_proximity") or p.get("risk_level") in {"moderate", "high"}
+            ))
             if p.get("is_blocked"):
                 roads["blocked"] += 1
-            elif len(proximity.query(geometry(feature), predicate="intersects")):
-                p["damage_proximity"] = True
-                length = p.get("length") or 1
-                p["adjusted_weight"] = max(p.get("adjusted_weight") or length, 1.6 * length)
+            elif p["damage_proximity"]:
                 roads["caution"] += 1
         if p["kind"] != "severity":
             continue
@@ -83,6 +90,8 @@ def update_report(result):
         for i in tree.query(cell, predicate="intersects"):
             overlap = shapes[i].intersection(cell)
             if overlap.area <= 0:
+                continue
+            if classes[i] == "unclassified":
                 continue
             counts[classes[i]] += 1
             if classes[i] in DAMAGED:
@@ -124,7 +133,9 @@ def update_report(result):
             "total_grid_cells_assessed": sum(zones.values()),
             **{f"{key}_severity_zones": zones[level] for key, level in
                zip(("critical", "high", "moderate", "low", "minimal"), LEVELS)},
-            "total_structures_classified": len(buildings),
+            "total_structures_classified": sum(c in DAMAGED or c in INTACT for c in classes),
+            "unclassified_structures_count": classes.count("unclassified") + result.get("assumed_damaged_count", 0),
+            "assumed_damaged_count": result.get("assumed_damaged_count", 0),
             "damaged_structures_count": sum(c in DAMAGED for c in classes),
             "intact_structures_count": sum(c in INTACT for c in classes),
             "destroyed_structures_count": classes.count("destroyed"),
@@ -170,4 +181,7 @@ def publish_previews(result, folder, sources):
         match = re.search(r"\d{4}-\d{2}-\d{2}", Path(source).name)
         name = f"optical-{phase}.png"
         optical_preview(source, folder / name, result["bbox"])
-        previews[phase] = {"file": name, "date": match.group() if match else None}
+        role = "s2_pre" if phase == "before" else "s2_post"
+        item = result.get("imagery", {}).get(role, {})
+        previews[phase] = {"file": name, "provider": item.get("source"),
+                           "date": item.get("acquisition_date") or (match.group() if match else None)}

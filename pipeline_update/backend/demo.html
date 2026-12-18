@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8" />
+    <title>Production Disaster Command Center</title>
+    <meta name="viewport" content="initial-scale=1,maximum-scale=1,user-scalable=no" />
+    <link href="https://unpkg.com/maplibre-gl@3.6.2/dist/maplibre-gl.css" rel="stylesheet" />
+    <script src="https://unpkg.com/maplibre-gl@3.6.2/dist/maplibre-gl.js"></script>
+    <style>
+        /* CRITICAL: Ensure html and body take up full screen height so map doesn't collapse */
+        html, body { 
+            margin: 0; 
+            padding: 0; 
+            width: 100%; 
+            height: 100%; 
+            font-family: Arial, sans-serif; 
+        }
+        #map { 
+            position: absolute; 
+            top: 0; 
+            bottom: 0; 
+            left: 0;
+            right: 0;
+            width: 100%; 
+            height: 100%; 
+        }
+        .control-panel {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            background: white;
+            padding: 15px;
+            border-radius: 8px;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+            z-index: 1000;
+            width: 280px;
+        }
+        button { background: #003366; color: white; border: none; padding: 8px 12px; border-radius: 4px; cursor: pointer; width: 100%; margin-top: 8px;}
+        button:hover { background: #005599; }
+        .legend {
+            position: absolute;
+            bottom: 30px;
+            left: 20px;
+            background: white;
+            padding: 12px;
+            border-radius: 8px;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+            z-index: 1000;
+            font-size: 12px;
+            line-height: 1.5;
+        }
+        .legend span { display: inline-block; width: 12px; height: 12px; margin-right: 6px; vertical-align: middle; }
+    </style>
+</head>
+<body>
+
+    <div class="control-panel">
+        <h3>Live Rescue Dispatch</h3>
+        <p id="instruction" style="font-size: 13px; color: #555;">Click map to set <b>Origin</b>.</p>
+        <button onclick="resetSelection()">Reset Route</button>
+    </div>
+
+    <div class="legend">
+        <strong>Map Legend</strong><br>
+        <span style="background: #ff0000;"></span> Road excluded near damage<br>
+        <span style="background: #888888;"></span> Open Road<br>
+        <span style="background: #22c55e;"></span> Intact Building<br>
+        <span style="background: #f59e0b;"></span> Damaged Building<br>
+        <span style="background: #f97316;"></span> Major Damage<br>
+        <span style="background: #dc2626;"></span> Destroyed Building<br>
+        <span style="background: #94a3b8;"></span> No Prediction<br>
+        <span style="background: #0000FF; height: 3px; display:inline-block;"></span> Safe Route
+    </div>
+
+    <div id="map"></div>
+
+    <script>
+        // Initialize MapLibre GL with OpenFreeMap tiles
+        const map = new maplibregl.Map({
+            container: 'map',
+            style: 'https://tiles.openfreemap.org/styles/liberty',
+            center: [90.62, 26.17],
+            zoom: 16
+        });
+
+        let origin = null;
+        let destination = null;
+        let originMarker = null;
+        let destMarker = null;
+
+        map.on('load', async () => {
+            console.log("Map style loaded successfully.");
+            
+            try {
+                const response = await fetch('http://127.0.0.1:8000/api/v1/map/geojson');
+                if (!response.ok) throw new Error("Network response was not ok");
+                
+                const data = await response.json();
+                console.log("GeoJSON data loaded:", data.features.length, "features");
+
+                map.addSource('disaster-source', { type: 'geojson', data: data });
+
+                // 1. Render Road Network (Blocked roads = Red, Open roads = Gray)
+                map.addLayer({
+                    id: 'road-network',
+                    type: 'line',
+                    source: 'disaster-source',
+                    filter: ['==', 'type', 'road'],
+                    paint: {
+                        'line-color': [
+                            'case',
+                            ['==', ['get', 'is_blocked'], true], '#ff0000', 
+                            ['==', ['get', 'risk_level'], 'major-damage'], '#f97316',
+                            ['==', ['get', 'risk_level'], 'minor-damage'], '#f59e0b',
+                            '#888888'
+                        ],
+                        'line-width': [
+                            'case',
+                            ['==', ['get', 'is_blocked'], true], 4,         
+                            2
+                        ],
+                        'line-opacity': 0.7
+                    }
+                });
+
+                // 2. Render Building Damage Polygons
+                map.addLayer({
+                    id: 'damage-polygons',
+                    type: 'fill',
+                    source: 'disaster-source',
+                    filter: ['==', '$type', 'Polygon'],
+                    paint: {
+                        'fill-color': [
+                            'match',
+                            ['get', 'damage_class'],
+                            'intact', '#22c55e',
+                            'damaged', '#f59e0b',
+                            'minor-damage', '#f59e0b',
+                            'major-damage', '#f97316',
+                            'destroyed', '#dc2626',
+                            '#94a3b8'
+                        ],
+                        'fill-opacity': 0.6,
+                        'fill-outline-color': '#000000'
+                    }
+                });
+
+                // Auto-center camera on the first feature coordinate
+                if (data.features && data.features.length > 0) {
+                    for (let f of data.features) {
+                        if (f.geometry && f.geometry.type === 'Polygon') {
+                            const coord = f.geometry.coordinates[0][0];
+                            if (coord) {
+                                map.flyTo({ center: coord, zoom: 16 });
+                                break;
+                            }
+                        }
+                    }
+                }
+
+            } catch (err) {
+                console.error("Failed to load map disaster GeoJSON:", err);
+            }
+        });
+
+        // Click handler for dynamic routing selection
+        map.on('click', async (e) => {
+            const clickedLatLon = [e.lngLat.lat, e.lngLat.lng];
+
+            if (!origin) {
+                origin = clickedLatLon;
+                document.getElementById('instruction').innerHTML = "Origin set! Click map to set <b>Destination</b>.";
+                originMarker = new maplibregl.Marker({color: 'green'}).setLngLat([e.lngLat.lng, e.lngLat.lat]).addTo(map);
+            } else if (!destination) {
+                destination = clickedLatLon;
+                document.getElementById('instruction').innerHTML = "Calculating a route around predicted damage zones...";
+                destMarker = new maplibregl.Marker({color: 'red'}).setLngLat([e.lngLat.lng, e.lngLat.lat]).addTo(map);
+
+                try {
+                    const res = await fetch('http://127.0.0.1:8000/api/v1/routing/calculate', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ origin: origin, destination: destination })
+                    });
+                    const routeData = await res.json();
+
+                    if (routeData.status === "SUCCESS") {
+                        if (map.getSource('route-source')) {
+                            map.getSource('route-source').setData(routeData.geometry);
+                        } else {
+                            map.addSource('route-source', { type: 'geojson', data: routeData.geometry });
+                            map.addLayer({
+                                id: 'route-layer',
+                                type: 'line',
+                                source: 'route-source',
+                                paint: { 'line-color': '#0000FF', 'line-width': 6 }
+                            });
+                        }
+                        document.getElementById('instruction').innerHTML = "<b>Route Active!</b> Avoids roads near predicted damage.";
+                    } else {
+                        alert("Routing failed: " + (routeData.detail || routeData.reason));
+                        document.getElementById('instruction').innerHTML = "Routing failed. Try different points.";
+                    }
+                } catch (err) {
+                    console.error(err);
+                }
+            }
+        });
+
+        function resetSelection() {
+            origin = null;
+            destination = null;
+            if (originMarker) originMarker.remove();
+            if (destMarker) destMarker.remove();
+            document.getElementById('instruction').innerHTML = "Click map to set <b>Origin</b>.";
+            if (map.getLayer('route-layer')) map.removeLayer('route-layer');
+            if (map.getSource('route-source')) map.removeSource('route-source');
+        }
+    </script>
+</body>
+</html>

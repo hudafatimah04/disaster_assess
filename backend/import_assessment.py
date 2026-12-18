@@ -22,14 +22,16 @@ def main():
     damage_classes = {1: "intact", 2: "damaged", 3: "major-damage", 4: "destroyed"}
     features = []
     with rasterio.open(args.geotiff) as source:
+        if source.tags().get("experimental_sar_placeholder") == "true":
+            parser.error("Open experimental results as saved previews in the assessment interface.")
         if source.crs is None:
             parser.error("The GeoTIFF must contain a coordinate reference system.")
         band = source.read(1, masked=True)
         data = band.data
-        found = set(band.compressed().tolist()) - {0}
+        found = set(band.compressed().tolist()) - {0, 99}
         if found - damage_classes.keys():
             parser.error(f"Unexpected damage classes: {sorted(found - damage_classes.keys())}.")
-        mask = (~band.mask) & (data != 0)
+        mask = (~band.mask) & (data != 0) & (data != 99)
         for geometry, value in shapes(data.astype("uint8"), mask=mask, transform=source.transform):
             features.append({"type": "Feature", "geometry": transform_geom(source.crs, "EPSG:4326", geometry),
                              "properties": {"kind": "building", "damage": damage_classes[int(value)],

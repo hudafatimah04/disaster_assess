@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Disaster Analytics Map Preview</title>
+  <link href="https://unpkg.com/maplibre-gl@3.6.2/dist/maplibre-gl.css" rel="stylesheet">
+  <script src="https://unpkg.com/maplibre-gl@3.6.2/dist/maplibre-gl.js"></script>
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: Inter, "Segoe UI", Arial, sans-serif;
+      color: #172b3a;
+      background: #e8eef2;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-width: 320px; }
+    #map { position: fixed; inset: 0; }
+    .panel {
+      position: fixed;
+      z-index: 2;
+      top: 18px;
+      left: 18px;
+      width: min(365px, calc(100vw - 36px));
+      max-height: calc(100vh - 36px);
+      overflow: auto;
+      padding: 18px;
+      border: 1px solid #d5e0e7;
+      border-radius: 14px;
+      background: rgba(255, 255, 255, .96);
+      box-shadow: 0 12px 35px rgba(20, 42, 59, .2);
+    }
+    h1 { margin: 0; font-size: 19px; }
+    .subtitle { margin: 5px 0 13px; color: #657887; font-size: 13px; line-height: 1.4; }
+    .notice {
+      margin: 0 0 13px;
+      padding: 9px 10px;
+      border-radius: 8px;
+      background: #fff7df;
+      color: #79550a;
+      font-size: 12px;
+      line-height: 1.4;
+    }
+    .actions { display: flex; gap: 8px; }
+    button {
+      flex: 1;
+      min-height: 38px;
+      padding: 8px 10px;
+      border: 0;
+      border-radius: 8px;
+      background: #176b87;
+      color: white;
+      font: inherit;
+      font-size: 12px;
+      font-weight: 650;
+      cursor: pointer;
+    }
+    button.secondary { background: #e8eef2; color: #294354; }
+    button:disabled { cursor: wait; opacity: .65; }
+    #status { min-height: 18px; margin: 9px 0 12px; color: #526a79; font-size: 12px; }
+    #status.error { color: #b42318; }
+    .stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+    .stat { padding: 10px; border: 1px solid #e1e9ee; border-radius: 9px; background: #fbfcfd; }
+    .stat span { display: block; color: #607583; font-size: 11px; }
+    .stat strong { display: block; margin-top: 4px; font-size: 19px; }
+    .section-title { margin: 16px 0 7px; color: #607583; font-size: 11px; font-weight: 750; letter-spacing: .08em; text-transform: uppercase; }
+    .legend { display: grid; grid-template-columns: 1fr 1fr; gap: 7px 10px; font-size: 12px; }
+    .legend-item { display: flex; align-items: center; gap: 7px; }
+    .swatch { width: 13px; height: 13px; flex: 0 0 13px; border-radius: 3px; border: 1px solid rgba(0,0,0,.12); }
+    .swatch.line { height: 4px; border: 0; }
+    .swatch.dot { border-radius: 50%; }
+    .layers { display: flex; flex-wrap: wrap; gap: 8px 13px; font-size: 12px; }
+    .layers label { display: inline-flex; align-items: center; gap: 5px; }
+    .layers input { accent-color: #176b87; }
+    .maplibregl-popup-content { max-width: 300px; padding: 12px 14px; border-radius: 10px; }
+    .popup-title { margin-bottom: 6px; font-size: 14px; font-weight: 750; text-transform: capitalize; }
+    .popup-row { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; font-size: 12px; }
+    .popup-row span:first-child { color: #647986; }
+    .popup-row span:last-child { text-align: right; overflow-wrap: anywhere; }
+    @media (max-width: 600px) {
+      .panel { top: 10px; left: 10px; width: min(340px, calc(100vw - 20px)); padding: 14px; }
+      .subtitle { margin-bottom: 9px; }
+    }
+  </style>
+</head>
+<body>
+  <aside class="panel">
+    <h1>Disaster analytics preview</h1>
+    <p class="subtitle">A lightweight map mock-up showing how enriched GeoJSON properties can drive map colors, filters, and tap details.</p>
+    <p class="notice"><strong>Illustrative sample data.</strong> This file runs without the FastAPI backend. Map tiles require an internet connection.</p>
+    <div class="actions">
+      <button id="live-button" type="button">Try live API</button>
+      <button id="sample-button" class="secondary" type="button">Reset sample</button>
+    </div>
+    <p id="status" role="status">Showing sample data near Goalpara, Assam.</p>
+    <div class="stats">
+      <div class="stat"><span>Buildings</span><strong id="building-count">0</strong></div>
+      <div class="stat"><span>Destroyed</span><strong id="destroyed-count">0</strong></div>
+      <div class="stat"><span>Flagged roads</span><strong id="road-count">0</strong></div>
+      <div class="stat"><span>Heavy equipment cells</span><strong id="equipment-count">0</strong></div>
+    </div>
+    <div class="section-title">Visible layers</div>
+    <div class="layers">
+      <label><input type="checkbox" data-layer="buildings-fill" checked>Buildings</label>
+      <label><input type="checkbox" data-layer="roads-line" checked>Roads</label>
+      <label><input type="checkbox" data-layer="debris-fill" checked>Debris zones</label>
+      <label><input type="checkbox" data-layer="grid-fill" checked>Analytics grid</label>
+    </div>
+    <div class="section-title">Damage and risk</div>
+    <div class="legend">
+      <div class="legend-item"><i class="swatch" style="background:#22c55e"></i>Intact</div>
+      <div class="legend-item"><i class="swatch" style="background:#f59e0b"></i>Damaged</div>
+      <div class="legend-item"><i class="swatch" style="background:#dc2626"></i>Destroyed</div>
+      <div class="legend-item"><i class="swatch" style="background:#f97316"></i>Major risk</div>
+      <div class="legend-item"><i class="swatch line" style="background:#ef4444"></i>Road / debris risk</div>
+      <div class="legend-item"><i class="swatch" style="background:#2563eb"></i>Critical facility</div>
+    </div>
+  </aside>
+  <div id="map" aria-label="Interactive disaster analytics map"></div>
+  <script>
+    const API_URL = "http://127.0.0.1:8000/api/v1/analytics/enriched-map";
+    const SAMPLE_DATA = {
+      type: "FeatureCollection",
+      features: [
+        { type: "Feature", properties: { type: "building", building_id: "B-101", damage_class: "intact", isolation_distance_m: 230, isolation_index: 0.19, severity_multiplier: 1, intact_to_destroyed_ratio: 2, heavy_excavation_recommended: false }, geometry: { type: "Polygon", coordinates: [[[90.62070,26.17630],[90.62079,26.17630],[90.62079,26.17637],[90.62070,26.17637],[90.62070,26.17630]]] } },
+        { type: "Feature", properties: { type: "building", building_id: "B-102", damage_class: "damaged", isolation_distance_m: 480, isolation_index: 0.32, severity_multiplier: 1.5, intact_to_destroyed_ratio: 2, heavy_excavation_recommended: false }, geometry: { type: "Polygon", coordinates: [[[90.62100,26.17638],[90.62110,26.17638],[90.62110,26.17646],[90.62100,26.17646],[90.62100,26.17638]]] } },
+        { type: "Feature", properties: { type: "building", building_id: "B-103", damage_class: "destroyed", height_m: 24, isolation_distance_m: 1250, isolation_index: 0.56, severity_multiplier: 15, critical_infrastructure_types: ["hospital"], intact_to_destroyed_ratio: 0.5, heavy_excavation_recommended: true }, geometry: { type: "Polygon", coordinates: [[[90.62124,26.17627],[90.62135,26.17627],[90.62135,26.17636],[90.62124,26.17636],[90.62124,26.17627]]] } },
+        { type: "Feature", properties: { type: "building", building_id: "B-104", damage_class: "destroyed", height_m: 12, isolation_distance_m: 1320, isolation_index: 0.57, severity_multiplier: 3, intact_to_destroyed_ratio: 0.5, heavy_excavation_recommended: true }, geometry: { type: "Polygon", coordinates: [[[90.62148,26.17646],[90.62157,26.17646],[90.62157,26.17654],[90.62148,26.17654],[90.62148,26.17646]]] } },
+        { type: "Feature", properties: { type: "building", building_id: "B-105", damage_class: "intact", isolation_distance_m: 170, isolation_index: 0.15, severity_multiplier: 1, intact_to_destroyed_ratio: 2, heavy_excavation_recommended: false }, geometry: { type: "Polygon", coordinates: [[[90.62168,26.17631],[90.62177,26.17631],[90.62177,26.17639],[90.62168,26.17639],[90.62168,26.17631]]] } },
+        { type: "Feature", properties: { type: "building", building_id: "B-106", damage_class: "damaged", isolation_distance_m: 610, isolation_index: 0.38, severity_multiplier: 1.5, intact_to_destroyed_ratio: 0.5, heavy_excavation_recommended: false }, geometry: { type: "Polygon", coordinates: [[[90.62200,26.17649],[90.62210,26.17649],[90.62210,26.17657],[90.62200,26.17657],[90.62200,26.17649]]] } },
+        { type: "Feature", properties: { type: "road", road_id: "R-01", is_blocked: false, debris_blockage_probability: 0.03, debris_blocked_probabilistically: false, criticality_weight: 1, severity_multiplier: 1, risk_level: "low" }, geometry: { type: "LineString", coordinates: [[90.62040,26.17625],[90.62085,26.17634],[90.62125,26.17631],[90.62170,26.17638],[90.62215,26.17635]] } },
+        { type: "Feature", properties: { type: "road", road_id: "R-02", is_blocked: false, debris_blockage_probability: 0.82, debris_blocked_probabilistically: true, criticality_weight: 1, severity_multiplier: 1, risk_level: "high" }, geometry: { type: "LineString", coordinates: [[90.62115,26.17608],[90.62130,26.17630],[90.62150,26.17650],[90.62168,26.17672]] } },
+        { type: "Feature", properties: { type: "road", road_id: "R-03", is_blocked: true, debris_blockage_probability: 0.96, debris_blocked_probabilistically: true, criticality_weight: 5, severity_multiplier: 5, risk_level: "blocked" }, geometry: { type: "LineString", coordinates: [[90.62132,26.17617],[90.62150,26.17632],[90.62171,26.17651],[90.62191,26.17668]] } },
+        { type: "Feature", properties: { type: "debris_buffer", source_id: "B-103", scatter_radius_m: 45 }, geometry: { type: "Polygon", coordinates: [[[90.62113,26.17627],[90.62117,26.17618],[90.62125,26.17613],[90.62135,26.17613],[90.62144,26.17618],[90.62149,26.17627],[90.62148,26.17637],[90.62143,26.17645],[90.62134,26.17650],[90.62124,26.17649],[90.62116,26.17643],[90.62113,26.17635],[90.62113,26.17627]]] } },
+        { type: "Feature", properties: { type: "debris_buffer", source_id: "B-104", scatter_radius_m: 30 }, geometry: { type: "Polygon", coordinates: [[[90.62139,26.17646],[90.62143,26.17639],[90.62150,26.17635],[90.62158,26.17636],[90.62164,26.17642],[90.62166,26.17649],[90.62164,26.17657],[90.62158,26.17662],[90.62150,26.17662],[90.62143,26.17657],[90.62140,26.17651],[90.62139,26.17646]]] } },
+        { type: "Feature", properties: { type: "analytics_grid", grid_cell_id: "26:90", intact_building_count: 2, destroyed_building_count: 1, intact_to_destroyed_ratio: 2, destroyed_building_ratio: 0.33, heavy_excavation_recommended: false, isolation_index: 0.2 }, geometry: { type: "Polygon", coordinates: [[[90.62055,26.17615],[90.62145,26.17615],[90.62145,26.17685],[90.62055,26.17685],[90.62055,26.17615]]] } },
+        { type: "Feature", properties: { type: "analytics_grid", grid_cell_id: "27:90", intact_building_count: 1, destroyed_building_count: 2, intact_to_destroyed_ratio: 0.5, destroyed_building_ratio: 0.67, heavy_excavation_recommended: true, isolation_index: 0.58 }, geometry: { type: "Polygon", coordinates: [[[90.62145,26.17615],[90.62230,26.17615],[90.62230,26.17685],[90.62145,26.17685],[90.62145,26.17615]]] } },
+        { type: "Feature", properties: { type: "critical_site", name: "Goalpara District Hospital", amenity: "hospital", criticality_weight: 5 }, geometry: { type: "Point", coordinates: [90.62052,26.17660] } },
+        { type: "Feature", properties: { type: "route", name: "Illustrative safer route" }, geometry: { type: "LineString", coordinates: [[90.62040,26.17678],[90.62072,26.17668],[90.62095,26.17660],[90.62115,26.17668],[90.62142,26.17672],[90.62174,26.17666],[90.62215,26.17673]] } }
+      ]
+    };
+
+    const map = new maplibregl.Map({
+      container: "map",
+      style: "https://tiles.openfreemap.org/styles/liberty",
+      center: [90.6213, 26.17648],
+      zoom: 16.5
+    });
+    map.addControl(new maplibregl.NavigationControl(), "top-right");
+    const status = document.getElementById("status");
+    const liveButton = document.getElementById("live-button");
+    let activeData = SAMPLE_DATA;
+
+    function setStatus(message, isError = false) {
+      status.textContent = message;
+      status.classList.toggle("error", isError);
+    }
+
+    function updateSummary(data) {
+      const features = data.features || [];
+      const count = (type) => features.filter((feature) => feature.properties.type === type).length;
+      document.getElementById("building-count").textContent = count("building") || count("damage_region");
+      document.getElementById("destroyed-count").textContent = features.filter(
+        (feature) => ["building", "damage_region"].includes(feature.properties.type)
+          && feature.properties.damage_class === "destroyed"
+      ).length;
+      document.getElementById("road-count").textContent = features.filter(
+        (feature) => feature.properties.type === "road"
+          && (feature.properties.is_blocked || feature.properties.debris_blocked_probabilistically)
+      ).length;
+      document.getElementById("equipment-count").textContent = features.filter(
+        (feature) => feature.properties.type === "analytics_grid"
+          && feature.properties.heavy_excavation_recommended
+      ).length;
+    }
+
+    function setLayerVisibility(layerId, visible) {
+      if (map.getLayer(layerId)) map.setLayoutProperty(layerId, "visibility", visible ? "visible" : "none");
+    }
+
+    function showFeature(feature, location) {
+      const properties = feature.properties || {};
+      const title = document.createElement("div");
+      title.className = "popup-title";
+      title.textContent = properties.type || "Map feature";
+      const content = document.createElement("div");
+      content.appendChild(title);
+      for (const [key, value] of Object.entries(properties)) {
+        if (key === "type" || value === null || typeof value === "object") continue;
+        const row = document.createElement("div");
+        row.className = "popup-row";
+        const label = document.createElement("span");
+        label.textContent = key.replaceAll("_", " ");
+        const val = document.createElement("span");
+        val.textContent = typeof value === "number" ? Number(value.toFixed(3)).toString() : String(value);
+        row.append(label, val);
+        content.appendChild(row);
+      }
+      new maplibregl.Popup({ closeButton: true, maxWidth: "320px" })
+        .setLngLat(location)
+        .setDOMContent(content)
+        .addTo(map);
+    }
+
+    function installData(data) {
+      if (!data || data.type !== "FeatureCollection" || !Array.isArray(data.features)) {
+        throw new Error("The response is not a GeoJSON FeatureCollection.");
+      }
+      activeData = data;
+      if (map.getSource("analytics")) {
+        map.getSource("analytics").setData(data);
+      } else {
+        map.addSource("analytics", { type: "geojson", data });
+        map.addLayer({
+          id: "grid-fill", type: "fill", source: "analytics",
+          filter: ["==", ["get", "type"], "analytics_grid"],
+          paint: {
+            "fill-color": ["case", [">=", ["coalesce", ["get", "destroyed_building_ratio"], 0], 0.5], "#f97316", "#38bdf8"],
+            "fill-opacity": 0.13,
+            "fill-outline-color": "#2563eb"
+          }
+        });
+        map.addLayer({
+          id: "debris-fill", type: "fill", source: "analytics",
+          filter: ["==", ["get", "type"], "debris_buffer"],
+          paint: { "fill-color": "#ef4444", "fill-opacity": 0.19, "fill-outline-color": "#dc2626" }
+        });
+        map.addLayer({
+          id: "roads-line", type: "line", source: "analytics",
+          filter: ["==", ["get", "type"], "road"],
+          paint: {
+            "line-color": [
+              "case",
+              ["==", ["get", "is_blocked"], true], "#b91c1c",
+              [">=", ["coalesce", ["get", "debris_blockage_probability"], 0], 0.5], "#ef4444",
+              [">", ["coalesce", ["get", "criticality_weight"], 1], 1], "#f97316",
+              "#64748b"
+            ],
+            "line-width": ["interpolate", ["linear"], ["zoom"], 13, 2.5, 17, 5],
+            "line-opacity": 0.88
+          }
+        });
+        map.addLayer({
+          id: "route-line", type: "line", source: "analytics",
+          filter: ["==", ["get", "type"], "route"],
+          paint: { "line-color": "#2563eb", "line-width": 4, "line-dasharray": [2, 1] }
+        });
+        map.addLayer({
+          id: "buildings-fill", type: "fill", source: "analytics",
+          filter: ["in", ["get", "type"], ["literal", ["building", "damage_region"]]],
+          paint: {
+            "fill-color": [
+              "match", ["get", "damage_class"],
+              "intact", "#22c55e", "damaged", "#f59e0b", "minor-damage", "#f59e0b",
+              "major-damage", "#f97316", "destroyed", "#dc2626", "#94a3b8"
+            ],
+            "fill-opacity": 0.82,
+            "fill-outline-color": [
+              "case", [">", ["coalesce", ["get", "criticality_weight"], 1], 1], "#7c3aed", "#334155"
+            ]
+          }
+        });
+        map.addLayer({
+          id: "critical-site-circle", type: "circle", source: "analytics",
+          filter: ["==", ["get", "type"], "critical_site"],
+          paint: {
+            "circle-radius": 8, "circle-color": "#2563eb",
+            "circle-stroke-width": 2, "circle-stroke-color": "#ffffff"
+          }
+        });
+      }
+      updateSummary(data);
+    }
+
+    map.on("load", () => {
+      installData(SAMPLE_DATA);
+      for (const layer of ["grid-fill", "debris-fill", "roads-line", "buildings-fill"]) {
+        map.on("click", layer, (event) => {
+          const feature = event.features && event.features[0];
+          if (feature) showFeature(feature, event.lngLat);
+        });
+        map.on("mouseenter", layer, () => { map.getCanvas().style.cursor = "pointer"; });
+        map.on("mouseleave", layer, () => { map.getCanvas().style.cursor = ""; });
+      }
+      map.on("click", "critical-site-circle", (event) => {
+        if (event.features && event.features[0]) showFeature(event.features[0], event.lngLat);
+      });
+    });
+
+    map.on("error", (event) => {
+      if (!map.isStyleLoaded()) setStatus("Map tiles could not load. Check your internet connection.", true);
+      console.error("Map rendering error:", event.error || event);
+    });
+
+    document.querySelectorAll("[data-layer]").forEach((checkbox) => {
+      checkbox.addEventListener("change", () => setLayerVisibility(checkbox.dataset.layer, checkbox.checked));
+    });
+
+    liveButton.addEventListener("click", async () => {
+      liveButton.disabled = true;
+      setStatus("Requesting enriched GeoJSON from the local API...");
+      try {
+        const response = await fetch(API_URL);
+        if (!response.ok) throw new Error(`API returned HTTP ${response.status}`);
+        const data = await response.json();
+        installData(data);
+        setStatus(`Showing live API data (${data.features.length} features).`);
+      } catch (error) {
+        setStatus(`${error.message}. Sample data is still shown; start the backend to try live data.`, true);
+      } finally {
+        liveButton.disabled = false;
+      }
+    });
+
+    document.getElementById("sample-button").addEventListener("click", () => {
+      installData(SAMPLE_DATA);
+      map.flyTo({ center: [90.6213, 26.17648], zoom: 16.5 });
+      setStatus("Showing illustrative sample data near Goalpara, Assam.");
+    });
+  </script>
+</body>
+</html>

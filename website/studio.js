@@ -14,6 +14,8 @@ const groups = {
 };
 const interactive = ["debris-fill", "damage-fill", "facility-labels", "facility-points", "facilities-fill", "roads", "roads-caution", "severity-fill"];
 let map, presets, preset, bounds, coverage, result, picking = false, corner, busy = false;
+let reopeningLatest = false;
+let apiBase = "";
 const visible = new Set(["damage"]);
 
 async function request(url, payload) {
@@ -44,7 +46,10 @@ function drawBounds() {
 }
 
 function selectPreset() {
+  reopeningLatest = false;
   preset = presets.find((item) => item.key === $("event").value);
+  $("live-type").value = preset.type;
+  $("occurred").value = "";
   bounds = [...preset.bounds];
   [...preset.before, ...preset.after].forEach((date, index) => { dates[index].value = date; });
   $("location").textContent = preset.label;
@@ -196,6 +201,10 @@ function mapClick(event) {
     clearResult();
     drawBounds();
     fit(bounds);
+    if (reopeningLatest) {
+      reopeningLatest = false;
+      openLatestImagery();
+    }
     return;
   }
   const layers = interactive.filter((id) => map.getLayoutProperty(id,"visibility") !== "none");
@@ -211,11 +220,11 @@ function mapClick(event) {
     severity: [props.severity_zone + " severity", "Score " + props.severity_score,
       "Damaged structures: " + (props.damaged_building_count ?? "Unavailable"), "Road access: " + props.isolation_status,
       "Building damage sets the score. Restricted road access and damage overlapping essential facilities can raise it."],
-    damage: ["Building damage", isUnclassified(props)
-      ? ($("unclassified-as-damaged").checked ? "damaged" : "unclassified") : props.damage_class],
+    damage: [result?.experimental ? "Unvalidated building preview" : "Building damage",
+      isUnclassified(props) ? (!result?.event_time_utc && result?.assumed_damaged_count ? "Unclassified (assumed damaged)" : "Unclassified") : props.damage_class],
     debris: ["Estimated debris", "Buffer radius: " + Math.round(props.scatter_radius_m) + " m"],
     road: ["Road", props.is_blocked ? "Modeled restriction" : props.damage_proximity ? "Caution near damaged buildings" : "No modeled restriction"],
-    facility: [props.name || props.facility_type, props.facility_type, props.damage_overlap ? "Overlaps classified damage" : "Mapped facility"]
+    facility: [props.name || props.facility_type, props.facility_type, props.damage_overlap ? "Overlaps modeled damage" : "Mapped facility"]
   }[props.kind];
   title.textContent = text[0];
   details.replaceChildren(title, ...text.slice(1).map((value) => {
@@ -246,8 +255,18 @@ function displayLayers() {
     map.setLayoutProperty("place-labels", "visibility",
       !placeNames.disabled && placeNames.checked ? "visible" : "none");
   }
+  const live = Boolean(result?.event_time_utc);
+  $("unclassified-as-damaged").closest("details").hidden = live;
+  if (live) $("unclassified-as-damaged").checked = false;
   const gray = !$("unclassified-as-damaged").checked;
-  $("classification-note").hidden = !gray;
+  $("classification-note").hidden = !result;
+  $("classification-note").textContent = result?.assumed_damaged_count != null
+    ? "Color only. Calculations always count unclassified buildings as damaged."
+    : "Color only. Saved calculations stay unchanged.";
+  $("damage-label").textContent = gray ? "Predicted damaged" : "Damaged or unclassified";
+  if (result?.event_time_utc) {
+    $("classification-note").textContent = "Grey buildings are unclassified. Live assessments exclude them from damage and road risk calculations.";
+  }
   $("unclassified-key").hidden = !gray || !result || !visible.has("damage");
   for (const [id, property] of [["damage-fill", "fill-color"], ["damage-edge", "line-color"]]) {
     if (map?.getLayer(id)) map.setPaintProperty(id, property, damageColor());
@@ -278,10 +297,16 @@ function showFeatureReport(open) {
   if (open) $("feature-report").scrollIntoView({block: "nearest"});
 }
 
+let retryTimer;
 function clearResult() {
+  $("optical-retry").hidden = true;
+  clearTimeout(retryTimer);
+  $("live-evidence").hidden = true;
+  result = undefined;
   configureOptical(preset?.reference_previews ?? {});
   showFeatureReport(false);
   $("map-summary").hidden = true;
+  $("preview-warning").hidden = true;
   result = undefined;
   coverage = undefined;
   $("results").hidden = true;
@@ -290,8 +315,59 @@ function clearResult() {
   map?.getSource("coverage")?.setData(empty);
 }
 
+let standardUnknownColor = true;
+function captureTime(value) {
+  const time = new Date(value);
+  if (!value || !Number.isFinite(time.getTime())) return "Time unavailable";
+  return time.toLocaleString("en-GB", {day:"2-digit", month:"short", year:"numeric",
+    hour:"2-digit", minute:"2-digit", second:"2-digit", hour12:false});
+}
+
+function showLiveEvidence(data) {
+  const panel = $("live-evidence");
+  panel.hidden = !data.event_time_utc;
+  if (panel.hidden) return;
+  panel.replaceChildren();
+  function line(tag, text) {
+    const row = document.createElement(tag);
+    row.textContent = text;
+    panel.append(row);
+  }
+  line("h2", "Images used in this run");
+  line("small", "Device time (" + Intl.DateTimeFormat().resolvedOptions().timeZone + ")");
+  const images = data.imagery ?? {};
+  for (const [role, label] of [["s2_pre","Before"], ["event","Event"], ["s2_post","After"]]) {
+    if (role === "event") {
+      line("p", "Event entered: " + captureTime(data.event_time_utc));
+      continue;
+    }
+    const scene = images[role];
+    if (!scene) continue;
+    const provider = scene.source === "cdse" ? "Copernicus CDSE" : scene.source;
+    line("strong", label + " / Sentinel-2");
+    line("div", captureTime(scene.acquisition_datetime_utc));
+    line("small", [provider, scene.acquisition_datetime_utc].filter(Boolean).join(" / "));
+  }
+  line("p", data.sensor_mode === "optical_pair" ? "Optical-only preview. No real radar pair was used." :
+    "Sensor mode: " + (data.sensor_mode ?? "Unavailable"));
+  line("small", "The satellite basemap is separate from these dated inputs.");
+  const buildings = data.features.filter(f => f.properties.kind === "damage" && f.properties.footprint);
+  if (!buildings.length) return;
+  const labels = buildings.map(({properties:p}) => p.model_damage_class ?? p.damage_class);
+  const intact = labels.filter(c => ["intact","no-damage"].includes(c)).length;
+  const damaged = labels.filter(c => ["damaged","minor-damage","major-damage","destroyed"].includes(c)).length;
+  const unknown = labels.length - intact - damaged;
+  line("h2", "Original labels / " + labels.length + " buildings");
+  line("div", damaged + " damaged    /    " + intact + " intact    /    " + unknown + " unclassified");
+  line("small", "Unclassified means no label was assigned. It does not confirm damage or safety.");
+}
+
 function showResult(data, assetBase) {
   result = data;
+  $("unclassified-as-damaged").checked = data.event_time_utc ? false : standardUnknownColor;
+  $("imagery").hidden = Boolean(data.event_time_utc) || !preset.images.length;
+  showLiveEvidence(data);
+  $("preview-warning").hidden = !data.experimental;
   coverage = data.bbox;
   map?.getSource("features")?.setData(data);
   drawBounds();
@@ -305,14 +381,18 @@ function showResult(data, assetBase) {
     ["Buildings intact",summary.intact_structures_count], ["Restricted road links",summary.blocked_road_segments],
     ["Caution road links",summary.caution_road_segments], ["Estimated debris zones",summary.debris_scatter_zones_generated],
     ["Essential facilities",summary.essential_facilities_count], ["Facilities overlapping damage",summary.essential_facilities_with_damage_overlap]];
+  if (!data.event_time_utc && summary.assumed_damaged_count != null) {
+    entries.splice(2, 0, ["Of which assumed damaged", summary.assumed_damaged_count]);
+  }
   const zones = [["Critical","critical"],["High","high"],["Medium","moderate"],["Low","low"],["Minimal","minimal"]];
   $("zone-breakdown").replaceChildren(...(summary.total_grid_cells_assessed ? zones.map(([label, key]) => {
     const item = document.createElement("span");
     item.textContent = label + " " + (summary[key + "_severity_zones"] ?? 0);
     return item;
   }) : []));
-  configureOptical(preset.reference_previews ?? data.optical_previews ?? {}, assetBase);
-  $("metrics").replaceChildren(...(data.summary ? entries.map(([label,value]) => {
+  configureOptical((data.event_time_utc || data.experimental ? data.optical_previews : preset.reference_previews ?? data.optical_previews) ?? {}, assetBase);
+  if (data.event_time_utc) $("optical-controls").lastElementChild?.click();
+  $("metrics").replaceChildren(...(data.summary && !data.experimental ? entries.map(([label,value]) => {
     const card = document.createElement("div"); card.className = "metric";
     const amount = document.createElement("strong"); amount.textContent = value ?? "—";
     card.append(amount,label); return card;
@@ -341,16 +421,24 @@ function exactPreset() {
     dates.every((input,i) => input.value === [...preset.before,...preset.after][i]);
 }
 
-async function assess(savedOnly) {
-  if (busy || !$("form").reportValidity()) return;
+async function assess(savedOnly, recent = false, live = false, retryId = null) {
+  if (busy) return;
+  if (!live && !recent && !$("form").reportValidity()) return;
+  const event = new Date($("occurred").value);
+  const latestSaved = live && savedOnly && !$("occurred").value;
+  if (live && !latestSaved && (!(event < new Date()) || !$("live-type").value.trim())) {
+    showStatus("Live assessment", "Enter a past disaster time and type.", undefined, true);
+    return;
+  }
   busy = true;
   setPicking(false);
   clearResult();
-  const controls = [...dates,...["run","saved","pick","reset","event"].map($)];
+  if (live) { $("imagery").hidden = true; configureOptical({}); }
+  const controls = [...dates,...["run","saved","full-grid","live","live-saved","occurred","live-type","recent-saved","pick","reset","event"].map($)];
   controls.forEach((element) => { element.disabled = true; });
   let stage = "Assessment";
   try {
-    if (savedOnly && preset.run && exactPreset()) {
+    if (!live && !recent && savedOnly && preset.run && exactPreset()) {
       const base = "/saved/" + preset.key;
       showResult(await request(base + "/map.geojson"), base);
       showStatus(preset.partial ? "Saved AI damage only" : "Saved result",
@@ -358,17 +446,34 @@ async function assess(savedOnly) {
       return;
     }
     showStatus(savedOnly ? "Finding saved result" : "Starting assessment", "", 0);
-    const run = await request("/admin/assessments",payload(savedOnly));
-    const endpoint = "/admin/assessments/" + run.id;
+    // The local Studio server owns the saved archive and supports blank event times.
+    const runBase = live && savedOnly ? "" : apiBase;
+    const run = await request(runBase + "/admin/assessments", {
+      ...(retryId ? {optical_retry: retryId} : {}),
+      ...payload(savedOnly), sensor_mode: recent ? "optical_pair" : "paired",
+      force_full_predictions: !recent && $("full-grid").checked,
+      ...(live ? {sensor_mode: "live", type: $("live-type").value.trim(), event_time_utc: latestSaved ? null : event.toISOString()} : {})
+    });
+    const endpoint = runBase + "/admin/assessments/" + run.id;
     for (;;) {
       const status = await request(endpoint);
       stage = stages[status.step] ?? "Assessment";
+      if (status.state === "waiting") {
+        showStatus("Waiting for verified imagery", status.message + ($("monitor").checked ? " Retrying in 30 minutes." : ""));
+        if ($("monitor").checked) retryTimer = setTimeout(() => assess(false, false, true), 1800000);
+        break;
+      }
       if (status.state === "complete") {
         showResult(await request(endpoint + "/map"), endpoint);
-        showStatus(savedOnly ? "Saved result" : "Assessment complete", "Run " + run.id, 8);
+        showStatus(result.experimental ? "Unvalidated experimental preview" : savedOnly ? "Saved result" : "Assessment complete", "Run " + run.id, 8);
         break;
       }
       if (status.state === "failed") {
+        if (status.optical_retry) {
+          const retry = $("optical-retry");
+          retry.hidden = false;
+          retry.onclick = () => assess(false, true, false, run.id);
+        }
         try { showResult(await request(endpoint + "/map"), endpoint); } catch { /* No partial map was published. */ }
         throw new Error(status.message + " Run " + run.id);
       }
@@ -386,7 +491,7 @@ async function assess(savedOnly) {
 function configureOptical(previews, base) {
   const phases = Object.keys(previews);
   $("optical").hidden = !phases.length || (!base && !phases.every((phase) => previews[phase].url || previews[phase].path));
-  $("optical-title").textContent = preset?.reference_previews || phases.some((phase) => previews[phase].path) ? "Reference imagery" : "Optical imagery";
+  $("optical-title").textContent = (!result?.event_time_utc && !result?.experimental && preset?.reference_previews) || phases.some((phase) => previews[phase].path) ? "Reference imagery" : "Optical imagery";
   $("optical-images").replaceChildren();
   if ($("optical").hidden) return;
   $("optical-controls").replaceChildren(...[...phases, ...(phases.length === 2 ? ["compare"] : [])].map((mode) => {
@@ -422,18 +527,95 @@ function configureOptical(previews, base) {
   }));
 }
 
+function openLatestImagery() {
+  $("latest-status").textContent = "";
+  $("latest-result").replaceChildren();
+  $("latest-bounds").textContent = bounds.map((value) => value.toFixed(5)).join(", ") + " (W, S, E, N)";
+  $("latest-region").disabled = !map?.getSource("area");
+  $("latest-viewer").showModal();
+}
+
+async function fetchLatestImagery() {
+  const button = $("latest-fetch");
+  button.disabled = true;
+  $("latest-status").textContent = "Checking for at least 90% usable area…";
+  const output = $("latest-result");
+  output.replaceChildren();
+  try {
+    const data = await request(apiBase + "/admin/latest-imagery", {bounds});
+    const scene = data.scene;
+    $("latest-status").textContent = scene ? (data.cached ? "Saved preview (no new search). " : "") + "Usable area: " + scene.valid_percent.toFixed(1) + "% (" + scene.provider + ")" : "No image with at least 90% verified usable area retrieved in the last 30 days.";
+    for (const [label, value] of [
+      ["Requested (UTC)", data.requested_at],
+      ...(scene ? [["Captured (UTC)", scene.captured_at], ["Scene ID", scene.id]] : []),
+    ]) {
+      const row = document.createElement("p");
+      row.textContent = label + " · " + value;
+      output.append(row);
+    }
+    if (scene?.preview_png) {
+      const image = document.createElement("img");
+      image.alt = "Copernicus Sentinel-2 image cropped to your selected area";
+      image.onerror = () => { image.replaceWith(document.createTextNode("Scene found. Copernicus preview could not be loaded.")); };
+      image.src = "data:image/png;base64," + scene.preview_png;
+      image.onclick = () => {
+        $("optical-viewer-image").src = image.src;
+        $("optical-viewer-caption").textContent = "Sentinel-2 crop, enlarged for viewing. RGB resolution about 10 m per pixel.";
+        $("optical-viewer").showModal();
+      };
+      output.append(image, "Click to enlarge. Sentinel-2 RGB has about 10 m per pixel.");
+    } else if (scene) {
+      output.append(scene.preview_error ?? "Scene found. The cropped image is unavailable.");
+    }
+  } catch (error) {
+    $("latest-status").textContent = error.message;
+  } finally {
+    button.disabled = false;
+  }
+}
+
 async function init() {
-  presets = await request("/presets.json");
+  // Use the Flutter API when running together. Keep standalone Studio usable offline.
+  const shared = "http://127.0.0.1:8090";
+  try {
+    const response = await fetch(shared + "/admin/assessment-modes", {
+      cache: "no-store", signal: AbortSignal.timeout(1200)
+    });
+    if (response.ok && (await response.json()).live) apiBase = shared;
+  } catch {
+    apiBase = "";
+  }
+  const hiddenPresets = new Set(["goalpara", "antakya", "venezuela"]);
+  presets = (await request("/presets.json")).filter(({key}) => !hiddenPresets.has(key));
   $("event").replaceChildren(...presets.map(({key,title}) => new Option(title,key)));
   selectPreset();
+  $("latest-open").disabled = false;
+  $("latest-open").onclick = openLatestImagery;
+  $("latest-fetch").onclick = fetchLatestImagery;
+  $("latest-region").onclick = () => {
+    $("latest-viewer").close();
+    reopeningLatest = true;
+    setPicking(true);
+  };
   $("event").onchange = selectPreset;
   $("reset").onclick = selectPreset;
   $("fit").onclick = () => { if (coverage) fit(coverage); };
   $("back-to-assessment").onclick = () => showFeatureReport(false);
-  $("unclassified-as-damaged").onchange = displayLayers;
+  $("unclassified-as-damaged").onchange = () => {
+    if (!result?.event_time_utc) standardUnknownColor = $("unclassified-as-damaged").checked;
+    displayLayers();
+  };
+  $("zone").textContent = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  $("live").onclick = () => assess(false, false, true);
+  $("live-saved").onclick = () => assess(true, false, true);
+  for (const id of ["monitor","occurred","live-type","pick"]) {
+    $(id).addEventListener(id === "pick" ? "click" : "input", () => clearTimeout(retryTimer));
+  }
+  $("recent-saved").onclick = () => assess(true, true);
   $("saved").onclick = () => assess(true);
   $("form").onsubmit = (event) => { event.preventDefault(); assess(false); };
   $("pick").onclick = () => {
+    reopeningLatest = false;
     if (map?.getSource("area")) setPicking(!picking);
     else mapMessage("Wait for the map to finish loading.");
   };

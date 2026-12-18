@@ -1,137 +1,172 @@
 # Disaster Assessment Studio
 
-A local assessment interface for historical disasters, using the xBD-S12 satellite imagery pipeline, severity analysis, and GIS mapping. There are two interfaces: a browser website (MapLibre) and the original Flutter web interface. Both use the same Python assessment API and bundled dataset.
+Compare satellite observations before and after an event, inspect predicted damage on building footprints, and explore how estimated debris and road access affect local severity. The MapLibre website and Flutter web app use the same Python assessment code.
 
-## 1. Get the project
+**Research and demonstration use.** A red building is a model prediction or a labelled scenario assumption. Road restrictions are estimates. Verify damage and road conditions independently before making response decisions.
 
-Install Git and Python 3.12 or newer. Open PowerShell:
+[Quick demo](#quick-demo) · [Full setup](#full-setup) · [Run the apps](#run-the-apps) · [Assessment modes](#assessment-modes) · [AI and GIS](#ai-and-gis) · [Troubleshooting](#troubleshooting)
+
+## Quick demo
+
+Use Git and Python 3.12. The following commands use Windows PowerShell.
 
 ```powershell
 git clone https://github.com/hudafatimah04/disaster_assess.git
-cd disaster_assess
-```
-
-The required AI and severity source code is included in `pipeline_main/` so a separate download of the team's Main/backend repositories is unnecessary. The repository contains neither credentials nor Python/Flutter installations or downloaded model weights.
-
-## 2. Fastest demo: view saved results
-
-No Earth Engine account, model downloads, Flutter, or additional Python packages are needed for the website's saved-result mode.
-
-```powershell
+Set-Location disaster_assess
 python website/server.py
 ```
 
-Open **http://127.0.0.1:8092** in Chrome. Choose an incident, then choose **Open saved result**. Keep the PowerShell window running. Internet is needed for the MapLibre library and satellite basemap tiles.
+1. Keep the terminal open. Visit [Disaster Assessment Studio](http://127.0.0.1:8092) in Chrome.
+2. Select **Palisades wildfire**, **Valencia floods** or **Kashmir cloudbursts**. Keep the preset bounds and dates, then choose **Open saved result**.
+3. To compare a simulated live event, select Palisades or Valencia, choose **Reset preset**, leave the disaster time blank and click **Open saved live result**.
+4. Inspect building labels, switch result layers, compare images or open [Research & Technical Contributions](http://127.0.0.1:8092/research.html).
 
-The incident menu includes Palisades wildfire, Valencia floods, Antakya (Türkiye), Playa Grande (Venezuela), and Goalpara. The two earthquake archives publish AI damage only. Their road-fetch failures prevented severity and routing. Goalpara opens the completed preset result. The separate road-failure run is archived below.
+The saved website demo needs no AI packages, API credentials, Flutter installation or model weights. The map library and basemap tiles require internet access. Both live examples use real satellite observations around simulated event times. Reopening them does not start a download or inference job.
 
-Map outlines distinguish the requested area from the area actually analyzed. Results are AI estimates, not surveyed damage. Population weighting is neutral where no population raster was provided. OSM data: © OpenStreetMap contributors (https://www.openstreetmap.org/copyright). Sentinel imagery: Copernicus Sentinel data; source dates are shown in the website.
+| Preset | Historical result | Saved live example |
+| --- | --- | --- |
+| Palisades, California | Wildfire assessment | Optical-only preview. 74 intact, 445 unclassified, 0 predicted damaged |
+| Paiporta, Valencia | Flood assessment | Paired run. 1,855 intact, 1,045 unclassified, 61 predicted damaged |
+| Chashoti, Kishtwar | Cloudburst assessment with 66 building outlines and ISRO comparison panels | No bundled live example |
 
-## 3. Set up the real AI pipeline (once)
+The historical and live examples use different dates. Neither live example has independently verified damage labels. See the [archive index](backend/saved_runs/README.md) for the files and older incidents.
 
-To run a fresh assessment, install the pipeline's dependencies and authenticate Earth Engine. These steps use Windows PowerShell from the repository root:
+## Full setup
+
+Complete these steps for new downloads or inference. Start in the cloned repository root. No sibling project checkout is required.
+
+### 1. Install the worker environment
 
 ```powershell
 python -m pip install uv
-cd pipeline_main
-python -m uv sync --locked --no-install-package gdal
-.\.venv\Scripts\python.exe -c "import rasterio, geopandas, torch, ee, geemap, torchgeo, segmentation_models_pytorch, osmnx; print('Dependencies ready')"
-cd ..
-```
-
-The explicit GDAL package is skipped on Windows because it requires a native build. Rasterio supplies the raster operations used by the assessment worker. If installing on another OS, create an appropriate Python environment and point `ASSESSMENT_PYTHON` at its interpreter.
-
-When no local building-footprint GeoJSON is configured, assessments query OpenStreetMap for building footprints inside the prediction raster bounds. Results are cached with the OSM data; if the query is unavailable or returns no polygon buildings, the map retains the model's raster-derived regions and labels them as such.
-
-Existing saved results are not rewritten automatically. The Flutter assessment screen flags results without footprint metadata; run a fresh assessment to apply footprint alignment. OSM coverage and service availability still determine whether footprint outlines can be supplied for a particular area.
-
-Create an Earth Engine-enabled Google Cloud project using your own account. Register the project for Earth Engine and authenticate:
-
-```powershell
-.\pipeline_main\.venv\Scripts\earthengine.exe authenticate
-$env:ASSESSMENT_EE_PROJECT = "YOUR_EARTH_ENGINE_PROJECT_ID"
+Set-Location pipeline_main
+python -m uv sync --python 3.12 --locked --no-install-package gdal
+.\.venv\Scripts\python.exe -c "import rasterio, geopandas, torch, ee, geemap, torchgeo, segmentation_models_pytorch, osmnx, boto3; print('Worker imports OK')"
+Set-Location ..
 $env:ASSESSMENT_PYTHON = (Resolve-Path .\pipeline_main\.venv\Scripts\python.exe).Path
 ```
 
-Run the server from the same PowerShell window so it inherits these variables. To persist just the project ID for this checkout, save it as a single line in the ignored file `.env.ee-project` in the repository root. `ASSESSMENT_EE_PROJECT` takes precedence. Credentials remain in your local Earth Engine configuration, never in project files. Initial model weights may download from the Hugging Face Hub. The pipeline also needs access to satellite imagery services and OpenStreetMap road data. A fresh run can fail if required imagery is unavailable or clouds eliminate the valid overlap.
+The Windows setup skips the standalone GDAL source build. Rasterio supplies the raster operations used here. The worker loads acquisition, preprocessing and inference from `pipeline_update/` and the integrated GIS and routing modules from `pipeline_main/backend/`. Use the **pipeline_main** lockfile for the combined dependencies. On other systems set `ASSESSMENT_PYTHON` to the absolute path of the equivalent Python interpreter.
 
-Optional variables:
-- `ASSESSMENT_LOCAL_DATA`: local directory (or OS-separated directories) containing compatible satellite GeoTIFFs. The published imagery cache is searched automatically.
-- `OVERTURE_BUILDINGS_PATH`: optional local building-footprint GeoJSON; otherwise footprints are queried from OpenStreetMap for the active raster bounds.
-- `OSMNX_CACHE_DIR`: optional cache directory for OpenStreetMap roads, facilities and building footprints.
-- `POPULATION_RASTER_PATH`: a compatible population-density raster.
-- `ASSESSMENT_MAIN`: path to another compatible checkout of the Main pipeline if needed.
+The first inference may download [xBD-S12 checkpoints](https://huggingface.co/collections/prs-eth/xbd-s12) from Hugging Face. Allow time and disk space for the dependencies, models and imagery.
 
-## 4. Run a new assessment in the website
+### 2. Configure imagery access
+
+| Source | Role | Setup |
+| --- | --- | --- |
+| Local files | Reuse compatible, dated GeoTIFFs before remote acquisition | Optional `ASSESSMENT_LOCAL_DATA` directories, separated by semicolons on Windows |
+| Google Earth Engine | Calibrated Sentinel-1 radar for paired inference | Authenticate and supply an Earth Engine-enabled project |
+| Element 84 Earth Search | Public Sentinel-2 optical search and downloads | No key |
+| Copernicus Data Space (CDSE) | Public catalogue discovery and authenticated optical downloads | S3 keys for protected assets |
+
+For Earth Engine, register your Google Cloud project for Earth Engine and run the following once per account.
 
 ```powershell
-python website/server.py
+.\pipeline_main\.venv\Scripts\earthengine.exe authenticate
 ```
 
-Open http://127.0.0.1:8092, select an incident or region, choose pre/post date windows and click **Run assessment**. The interface shows acquisition, preprocessing, inference, roads/facilities, severity analysis and publishing progress. New results are written under `backend/assessment_runs/` and remain on your machine. The server looks up prior downloads first. The saved-result option opens existing matching results without inference.
+Save the project ID alone in **`.env.ee-project`** at the repository root, or set `$env:ASSESSMENT_EE_PROJECT` in the server terminal. The environment variable takes precedence.
 
-## 5. Original Flutter web app
+For authenticated CDSE downloads, create **`.env.cdse`** beside this README. Use your own S3 credentials and replace both placeholders.
 
-Install a Flutter SDK with Dart 3.13.7 or later and Chrome. Start the original API in terminal 1 (set the environment variables in that terminal if running new assessments):
-
-```powershell
-python backend/server.py
+```dotenv
+CDSE_S3_ACCESS_KEY=YOUR_ACCESS_KEY
+CDSE_S3_SECRET_KEY=YOUR_SECRET_KEY
 ```
 
-In terminal 2, at the repository root:
+The backend also accepts those two environment variables. Leave both files out of Git. Never put credentials in Flutter, browser JavaScript, screenshots or logs. Public Earth Search and anonymous catalogue searches remain available without CDSE keys. Direct CDSE Sentinel-1 GRD is for discovery and monitoring only until calibration compatibility is validated.
+
+Optional settings include `ASSESSMENT_S2_PROVIDER` (`earth-search`, `cdse` or `auto`), `OVERTURE_BUILDINGS_PATH` for local footprint GeoJSON, and `OSMNX_CACHE_DIR` for reusable road and facility data. Set variables before launching each server.
+
+## Run the apps
+
+Run each required process in a separate terminal at the repository root. Stop a server with **Ctrl+C**.
+
+| Process | Command | Address |
+| --- | --- | --- |
+| Shared Python API for Flutter | `python backend/server.py` | http://127.0.0.1:8090 |
+| MapLibre website | `python website/server.py` | http://127.0.0.1:8092 |
+| Flutter web | Commands below | http://localhost:8091 |
+
+The website works standalone. When both servers are running, it can use the shared API for assessments and its own server for saved live lookups. Avoid simultaneous inference jobs. The servers are intended for local use.
+
+Install [Flutter](https://docs.flutter.dev/get-started/install) with a Dart version satisfying [pubspec.yaml](pubspec.yaml), then run the following with the API already running.
 
 ```powershell
+flutter doctor
 flutter pub get
 flutter run -d chrome --web-port 8091
 ```
 
-Open http://localhost:8091. Select a preset and choose **Open saved result** or **Run assessment**. The default API address is http://127.0.0.1:8090. The website and Flutter can be used separately, but avoid starting simultaneous inference jobs.
+If the API uses another port, append `--dart-define=API_BASE_URL=http://127.0.0.1:PORT` with the actual port. For the website, set `STUDIO_PORT` before starting its server.
 
-After a result loads, choose **Plan safe route**, then tap a start point and destination on the map. The route uses the selected assessment's road layer, avoids blocked links, and prefers lower-risk roads. Older saved maps can be routed if they contain roads, but their damage outlines are not refreshed automatically.
+## Assessment modes
 
-The separate Main FastAPI router can be hosted for direct API use. To initialize it from a raster on startup, set `DAMAGE_RASTER_DIR` to its parent folder and `INITIAL_DAMAGE_RASTER` to its filename, then run:
+| Control | What happens |
+| --- | --- |
+| **Run assessment** | Choose the region and two non-overlapping date windows. Standard inference requires real Sentinel-1 and Sentinel-2 before and after. If radar acquisition fails and both optical images are ready, an explicit optical-only retry keeps the historical dates. |
+| **Run live assessment** | Enter the event time in the device’s local time zone and the disaster type. The backend derives windows and checks actual capture times. Only post-event observations qualify for the after image. |
+| **Open saved live result** | Leave time blank for the latest matching completed run, or enter its event time. Area and disaster type must match. |
+| **Latest satellite imagery** | Inspect a Sentinel-2 crop without running AI. The viewer checks recent scenes for at least 90% usable area. An explicitly pinned local preview may be shown with its original capture date. |
+
+A live run prefers paired observations. If only optical imagery is ready, it can use a synthetic radar placeholder with the original model. **Optical-only output is an unvalidated preview.** It has no operational severity or routing output. SAR-only inference requires a compatible validated model. The optional live monitor retries every 30 minutes while the screen stays open. Satellite passes and provider publication times determine when imagery becomes available.
+
+## AI and GIS
+
+1. **Discovery and selection.** Check local coverage, timestamps, band order and provenance. Search for missing inputs. Rank candidates within the selected area using the Sentinel-2 scene classification layer to screen cloud, shadow and other invalid pixels. Live runs recheck recent availability. Multiple catalogues can publish the same observation.
+2. **Preprocessing.** Crop to the selected bounds, transform coordinate systems, align both dates on a shared grid, and preserve valid-data masks. Resampling onto a 4 m grid cannot recover detail below the satellite’s native resolution.
+3. **Inference.** The [xBD-S12 model](https://arxiv.org/abs/2511.05461) uses pre/post inputs for building localisation and damage prediction. The registry checks sensor compatibility. With full-grid fallback enabled, invalid inputs receive temporary per-band midpoint values from checkpoint normalisation statistics. The output retains a validity mask and records the filled share. Masked pixels and class 99 are unknown.
+4. **Building alignment.** Polygonise valid predictions and intersect them with mapped building footprints in a projected coordinate system. Assign the class with the greatest overlap. A small overlap can label a whole footprint. Without matching pixels, the original label stays unclassified. If footprints are unavailable, results may show raster regions instead of buildings.
+5. **Roads and facilities.** Load OpenStreetMap roads and essential facilities, estimate debris buffers and adjust road weights near predicted damage. Where supported, select **Plan safe route** and choose an origin and destination. The route avoids modelled restrictions and penalises higher-risk links. Check real closures independently.
+6. **Severity and publication.** Combine damage counts, network isolation and facility overlap by grid cell. Publish the resulting GeoJSON layers, totals, acquisition dates, source information, warnings and available preview images.
+
+### Reading the results
+
+- **Blue** means predicted intact. **Red** means predicted damaged, or includes assumed damage when the historical display option is enabled. **Grey** means unclassified.
+- **Historical scenario.** New historical calculations count unclassified building footprints as damaged for totals, debris, severity and road risk. The display switch changes colours only. Original model labels remain available. Previously archived results retain their original calculations.
+- **Live assessment.** Unknown buildings remain separate from damage calculations. Zero predicted damage does not establish safety.
+- **Kashmir.** Three footprints had a damaged model label and 36 were unclassified. The historical scenario therefore shows 39 damaged. The nearby mapped motor road stops outside the selected area. Driving routes and road and facility totals are unavailable.
+- **Imagery.** The basemap, published reference comparisons and model inputs can have different dates. Use the capture timestamps in the run metadata to identify actual observations.
+
+### How the Studio report scores a cell
+
+The [report code](backend/studio_report.py) assigns 2.5 points per damaged or minor-damage footprint, 6 per major-damage footprint and 12 per destroyed footprint. It multiplies by `1 + 0.6 × network isolation` and by 1.2 if an essential facility overlaps damage, then caps the score at 100. A hospital overlap or score of at least 65 gives Critical. Scores of at least 40 give High. Other cells with damage are Medium, cells with only intact structures are Low, and empty cells are Minimal. A building crossing cell boundaries can contribute to multiple cells. These are project heuristics, not verified emergency priorities.
+
+## Project layout
+
+| Directory | Contents |
+| --- | --- |
+| [backend](backend/) | API, assessment worker, imagery viewer, reporting, saved runs and routing |
+| [website](website/) | MapLibre Studio and [research page](website/research.html) with three saved case studies |
+| [lib](lib/) and [web](web/) | Flutter web client |
+| [pipeline_update](pipeline_update/) | Acquisition providers, monitoring, preprocessing, inference, model registry, [training and benchmarking scripts](pipeline_update/scripts/) |
+| [pipeline_main/backend](pipeline_main/backend/) | Footprint alignment, road graph, debris and severity engine |
+
+New jobs are stored in `backend/assessment_runs/<run-id>/`. Inspect `status.json`, `worker.log`, `map.geojson` and the pipeline manifests when available. Published examples live separately in `backend/saved_runs/`. Keep runtime directories, local logs, model weights and credentials out of commits.
+
+## Troubleshooting
+
+| Symptom | What to check |
+| --- | --- |
+| Saved result missing | Reset the preset. Use the historical or live button that matches the run. Clear the live time to find the latest matching example. |
+| Missing Python modules | Check the worker import command above. Verify the server inherited the correct `ASSESSMENT_PYTHON`. |
+| No usable after image | Check the event time zone and wait for a qualifying pass. For historical runs, widen the window without crossing the event. |
+| Masked pixels | Check the scene masks and common coverage. Full-grid fallback can preserve processing coverage but cannot reconstruct missing observations. |
+| Roads unavailable | Check connectivity and OpenStreetMap coverage. A partial AI map may be available even when severity cannot finish. |
+| Stale UI or API | Restart both Python servers and refresh the page. Verify ports 8090 and 8092. |
+
+## Focused checks
+
+From the repository root after worker setup, run these checks without a full disaster job.
 
 ```powershell
-cd pipeline_main
-$env:PYTHONPATH = (Resolve-Path .\backend).Path
-.\.venv\Scripts\python.exe -m uvicorn app.main:app --app-dir backend --port 8093
+python -m uv pip install --python .\pipeline_main\.venv\Scripts\python.exe pytest
+$env:PYTHONPATH = "$PWD\backend;$PWD\pipeline_update;$PWD\pipeline_main\backend"
+.\pipeline_main\.venv\Scripts\python.exe -m pytest backend/tests pipeline_update/tests/test_studio_assumption.py pipeline_update/tests/test_clear_preview.py pipeline_main/backend/tests/test_studio_masks.py -q
 ```
 
-Without `INITIAL_DAMAGE_RASTER`, call `POST /api/v1/reload-damage-map` before using the routing endpoints.
+See [field notes and earlier runs](FIELD_NOTES.md) for historical failure cases. The research page reports label coverage across 2,864 mapped buildings. Establishing accuracy gains requires independently verified building outcomes.
 
-## 6. Files and local data
+## Credits
 
-- `backend/`: local API, worker, GeoTIFF conversion and bundled saved results.
-- `lib/` and `web/`: Flutter interface.
-- `website/`: standalone MapLibre interface and server.
-- `pipeline_main/`: bundled AI and severity source and dependency metadata (upstream license retained).
-- `RESPONSE_PLAN.md`: paused Victim and Rescuer requirements.
-
-Do not commit API tokens, service account JSON, Earth Engine credentials, environment files, local databases, model weights, worker logs or new acquisition directories. The Git exclusions deliberately allow only the specific published archive rasters.
-
-
-## Assessment issues and reproduction data
-
-See the [saved-run folder index](backend/saved_runs/README.md) for the five incident names and their corresponding archive folders.
-
-The **Satellite** basemap is Esri World Imagery. The **10 m / 30 m scale bar** describes the map view. The model uses its own dated Sentinel-1 and Sentinel-2 GeoTIFFs. The Goalpara screenshots show imagery at one zoom and Esri's unavailable tiles at a closer zoom, while Palisades still renders at a close zoom. Esri documents that its source imagery varies by location and zoom. For the reported Kashmir cloudburst and Wayanad zoom symptoms, record the event, location, exact zoom and tile response before drawing a conclusion about coverage. Switch to OpenStreetMap or zoom out to inspect overlays when the satellite basemap is blank. See [Esri imagery metadata](https://www.esri.com/arcgis-blog/products/arcgis-living-atlas/mapping/world-imagery-metadata-update).
-
-Wayanad also had a separate inference-input issue reported as invalid pixels. Check cloud/nodata masks and shared valid coverage across the four aligned scenes, then check whether the shared area can fit the model patch. Small structures are a hypothesis for missed building damage after inference, separate from tile availability and invalid pixels. ISRO has already assessed Wayanad with satellite imagery and monitored Assam flooding. A defensible contribution would be a reproducible evaluation of building damage in selected Indian settlements, with coverage, invalid-pixel and false-negative rates recorded separately. See the [ISRO 2024–25 annual report](https://www.isro.gov.in/media_isro/pdf/AnnualReport/Annual_Report_2024_25_Eng.pdf#page=51).
-
-### Invalid pixels during inference
-
-The model needs a shared **128 × 128 pixel** patch with usable data across the four aligned inputs: Sentinel-1 before and after and Sentinel-2 before and after. Invalid pixels are missing or masked readings. Clouds and cloud shadows can mask Sentinel-2 pixels, while missing coverage or alignment edges can leave gaps in either sensor. The reported counts alone do not identify the cause.
-
-We reproduced this in **Grindavík, Iceland** (the run referred to as Ireland) and saw the same error in **Wayanad, Kerala**. In Grindavík, run `67d398391ece47dea0b4d8be781838fe` had a largest shared valid square of **122 × 122** pixels. The earlier run `c8ad4c96083540f98d2c065f37c0ae70` had only **40 × 40**. Automatic cropping could not reach the model minimum in either case, so inference stopped before producing damage predictions. Missing Esri basemap tiles and OSM road-fetch failures occur at different stages.
-
-For each retry, record the selected area, date windows, scene IDs, invalid-pixel count per input, and largest shared valid patch. Try different imagery dates when masked pixels fall inside the target area. Adjust the area when gaps are near its edges and a usable patch still covers the location of interest.
-
-| Case | Archive | Diagnostic observation |
-|---|---|---|
-| Palisades | [Saved run](backend/saved_runs/37740dc9329b4b96b04f18cbe373bd88) | Comparison baseline |
-| Valencia | [Saved run](backend/saved_runs/c42631b15a25408ea2803608ca263df7) | Comparison baseline |
-| Türkiye, central Antakya | [Saved run](backend/saved_runs/e5dc31b00ec640b1863f6ca3ee0b402c) | 639 mapped damage-layer features labeled intact, 9 damaged. Sentinel-1 Jan 28 / Feb 15 and Sentinel-2 Jan 25 / Feb 14, 2023. The stadium reference previously discussed shows Kahramanmaraş, so compare against the same Antakya footprint. |
-| Venezuela, Playa Grande | [Saved run](backend/saved_runs/5cc05be46b2544398d46ab88d8e4ea9b) | 43 mapped damage-layer features labeled intact, 2 damaged. Sentinel-1 Jun 6 / Jul 7 and Sentinel-2 May 28 / Jul 22, 2026. The reference comparison shows visible damage worth checking against the mapped coverage. |
-| Goalpara, Assam | [Road-failure run](backend/saved_runs/7940faeef4f84b5d8f57da4acaa4adb6) and [completed preset](backend/saved_runs/e95ad86e6bd34d44a9ba47a76a5dfa1e) | The partial run labeled 13 mapped damage-layer features intact. Its July 14 optical and July 28 radar snapshots may miss local peak flooding. Compare against same-date flood extent and the actual analysis footprint. |
-
-The partial archives keep their original failure statuses and include the selected area and date windows, source GeoTIFFs, prediction raster and map. Counts describe model output. For the earthquake cases, overlay matched building footprints from a reference assessment on the prediction raster and count damaged buildings missed **inside** the assessed coverage. Check the OSM road-fetch failure separately. The website and Flutter offer both earthquake reference pairs under **Before**, **After**, and **Compare** when you select either earthquake on the website or open its saved result in Flutter. The Antakya comparison uses the lower panels of [Maxar imagery in Zanoletti et al., Figure 1](https://link.springer.com/article/10.1007/s11356-024-32592-8/figures/1), captured September 27, 2021 and February 15, 2023. These published panels illustrate damage at a neighborhood scale and are not georegistered model inputs. See [Planet's event imagery](https://source.coop/planet/venezuela-earthquake-2026-06-24) and [HOT's Catia La Mar building assessment](https://huggingface.co/datasets/hotosm/venezuela_eq_2026/tree/main/catia_la_mar).
+The project integrates the [upstream xBD-S12 work](pipeline_update/README.md) and retains its [licence](pipeline_update/LICENSE). Satellite observations include Copernicus Sentinel data. Map and footprint sources include [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) and [Microsoft Global ML Building Footprints](https://github.com/microsoft/GlobalMLBuildingFootprints). The Chashoti comparison panels come from [NRSC / ISRO](https://ndem.nrsc.gov.in/documents/Disaster_Document/2025/JK/jkflood50dsc21082025_1000hrs/jkflood50dsc21082025_1000hrs_vap1.pdf). Reference images are for visual comparison only. Source datasets and imagery retain their respective terms.

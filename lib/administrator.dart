@@ -30,25 +30,11 @@ const events = [
     ['2024-10-01', '2024-10-28', '2024-10-30', '2024-12-10'],
   ),
   (
-    'Goalpara flood',
-    'Goalpara, Assam',
+    'Kashmir cloudbursts',
+    'Chashoti, Kishtwar, Jammu and Kashmir',
     'flood',
-    [90.61301910575013, 26.167964487031814, 90.62640869315247, 26.18367825775387],
-    ['2024-05-15', '2024-06-05', '2024-07-05', '2024-08-15'],
-  ),
-  (
-    '2023 Türkiye earthquake - Antakya',
-    'Central Antakya, Hatay, Türkiye',
-    'earthquake',
-    [36.145, 36.19, 36.175, 36.215],
-    ['2023-01-20', '2023-02-05', '2023-02-07', '2023-02-20'],
-  ),
-  (
-    '2026 Venezuela earthquakes - Playa Grande',
-    'Playa Grande, Catia La Mar, La Guaira, Venezuela',
-    'earthquake',
-    [-67.019, 10.604, -67.008, 10.614],
-    ['2026-05-25', '2026-06-23', '2026-06-25', '2026-07-22'],
+    [76.2725, 33.3735, 76.286, 33.385],
+    ['2025-07-15', '2025-08-13', '2025-08-15', '2025-09-14'],
   ),
 ];
 const stages = [
@@ -85,10 +71,12 @@ class _AdministratorState extends State<Administrator> {
   final layers = <String>{'damage', 'severity', 'debris', 'road', 'facility'};
   int eventIndex = 0;
   List<double> bounds = [...events.first.$4];
+  bool reopenLatestImagery = false;
   LatLng? corner;
   bool picking = false;
   bool satellite = true;
   bool treatUnclassifiedAsDamaged = true;
+  bool fullGrid = true;
   bool running = false;
   bool viewingSaved = false;
   bool ready = false;
@@ -105,6 +93,10 @@ class _AdministratorState extends State<Administrator> {
   LatLng? routeDestination;
   List<LatLng> routeLine = [];
   Timer? pollTimer;
+  Timer? liveRetry;
+  bool monitor = false;
+  final occurred = TextEditingController();
+  final liveType = TextEditingController();
 
   @override
   void initState() {
@@ -113,6 +105,9 @@ class _AdministratorState extends State<Administrator> {
   }
 
   void loadDates() {
+    liveRetry?.cancel();
+    occurred.clear();
+    liveType.text = events[eventIndex].$3;
     for (var i = 0; i < dates.length; i++) {
       dates[i].text = events[eventIndex].$5[i];
     }
@@ -126,6 +121,9 @@ class _AdministratorState extends State<Administrator> {
     }
     detailsScroll.dispose();
     map.dispose();
+    liveRetry?.cancel();
+    occurred.dispose();
+    liveType.dispose();
     super.dispose();
   }
 
@@ -153,6 +151,7 @@ class _AdministratorState extends State<Administrator> {
   }
 
   void chooseEvent(int index) {
+    reopenLatestImagery = false;
     setState(() {
       eventIndex = index;
       bounds = [...events[index].$4];
@@ -177,6 +176,7 @@ class _AdministratorState extends State<Administrator> {
 
   void tapMap(LatLng p) {
     if (!picking || running) return;
+    liveRetry?.cancel();
     if (corner == null) {
       setState(() => corner = p);
       return;
@@ -208,9 +208,136 @@ class _AdministratorState extends State<Administrator> {
       routeProblem = null;
     });
     fit();
+    if (reopenLatestImagery) {
+      reopenLatestImagery = false;
+      showLatestImagery();
+    }
   }
 
-  Future<Json> request(String path, {Json? data}) async {
+  Future<void> showLatestImagery() async {
+    final region = [...bounds];
+    Json? result;
+    String? error;
+    var loading = false;
+    final pickRegion = await showDialog<bool>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, update) {
+          final scene = result?['scene'] as Json?;
+          final preview = scene?['preview_png'] as String?;
+          return AlertDialog(
+            title: const Text('Latest satellite imagery'),
+            content: SizedBox(
+              width: 680,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Search Sentinel-2 over the current map selection.',
+                    ),
+                    Text(
+                      '${region.map((value) => value.toStringAsFixed(5)).join(', ')} (W, S, E, N)',
+                    ),
+                    if (loading) ...[
+                      const LinearProgressIndicator(),
+                      const Text('Checking the Copernicus catalog…'),
+                    ],
+                    if (error != null) Text(error!),
+                    if (result != null)
+                      Text('Requested (UTC) · ${result!['requested_at']}'),
+                    if (result?['cached'] == true)
+                      const Text('Saved preview (no new search).'),
+                    if (result != null && scene == null)
+                      const Text(
+                        'No image with at least 90% verified usable area retrieved in the last 30 days.',
+                      ),
+                    if (scene != null) ...[
+                      Text(
+                        "Usable area: ${scene['valid_percent']}% (${scene['provider']})",
+                      ),
+                      Text('Captured (UTC) · ${scene['captured_at']}'),
+                      SelectableText('Scene ID · ${scene['id']}'),
+                      if (preview != null)
+                        InteractiveViewer(
+                          maxScale: 8,
+                          child: Image.memory(
+                            base64Decode(preview),
+                            width: 620,
+                            height: 350,
+                            fit: BoxFit.contain,
+                            errorBuilder: (_, _, _) => const Text(
+                              'Scene found. Copernicus preview could not be loaded.',
+                            ),
+                          ),
+                        )
+                      else
+                        Text(
+                          scene['preview_error'] as String? ??
+                              'Scene found. The cropped image is unavailable.',
+                        ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Close'),
+              ),
+              TextButton(
+                onPressed: loading || running
+                    ? null
+                    : () => Navigator.pop(context, true),
+                child: const Text('Select region on map'),
+              ),
+              FilledButton(
+                onPressed: loading
+                    ? null
+                    : () async {
+                        update(() {
+                          loading = true;
+                          result = null;
+                          error = null;
+                        });
+                        try {
+                          final response = await request(
+                            '/admin/latest-imagery',
+                            data: {'bounds': region},
+                            timeout: const Duration(seconds: 180),
+                          );
+                          if (context.mounted) update(() => result = response);
+                        } catch (failure) {
+                          if (context.mounted) {
+                            update(() => error = failure.toString());
+                          }
+                        } finally {
+                          if (context.mounted) update(() => loading = false);
+                        }
+                      },
+                child: const Text('Fetch latest clear image'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    if (mounted && pickRegion == true) {
+      setState(() {
+        reopenLatestImagery = true;
+        picking = true;
+        corner = null;
+      });
+    }
+  }
+
+  Future<Json> request(
+    String path, {
+    Json? data,
+    Duration timeout = const Duration(seconds: 25),
+  }) async {
     final uri = Uri.parse('${widget.api}$path');
     final response =
         await (data == null
@@ -220,7 +347,7 @@ class _AdministratorState extends State<Administrator> {
                     headers: {'Content-Type': 'application/json'},
                     body: jsonEncode(data),
                   ))
-            .timeout(const Duration(seconds: 25));
+            .timeout(timeout);
     final decoded = jsonDecode(response.body) as Json;
     if (response.statusCode >= 400) {
       throw Exception(decoded['error'] ?? 'HTTP ${response.statusCode}');
@@ -228,8 +355,31 @@ class _AdministratorState extends State<Administrator> {
     return decoded;
   }
 
-  Future<void> start({bool savedOnly = false}) async {
-    if (running || !form.currentState!.validate()) return;
+  Future<void> start({
+    bool savedOnly = false,
+    String? retryId,
+    bool recent = false,
+    bool live = false,
+  }) async {
+    if (running || (!live && !recent && !form.currentState!.validate())) return;
+    liveRetry?.cancel();
+    final event = DateTime.tryParse(occurred.text.trim());
+    final latestSaved = live && savedOnly && occurred.text.trim().isEmpty;
+    if (live &&
+        !latestSaved &&
+        (event == null ||
+            !event.isBefore(DateTime.now()) ||
+            !RegExp(r'^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$')
+                .hasMatch(occurred.text.trim()) ||
+            event.toIso8601String().substring(0, 16).replaceFirst('T', ' ') !=
+                occurred.text.trim() ||
+            liveType.text.trim().isEmpty)) {
+      setState(
+        () =>
+            problem = 'Enter a past disaster time (YYYY-MM-DD HH:mm) and type.',
+      );
+      return;
+    }
     pollTimer?.cancel();
     setState(() {
       running = true;
@@ -254,9 +404,18 @@ class _AdministratorState extends State<Administrator> {
       final run = await request(
         '/admin/assessments',
         data: {
+          'optical_retry': ?retryId,
           'location': events[eventIndex].$2,
-          'type': events[eventIndex].$3,
+          'type': live ? liveType.text.trim() : events[eventIndex].$3,
           'bounds': bounds,
+          if (!recent) 'force_full_predictions': fullGrid,
+          if (live && !latestSaved)
+            'event_time_utc': event!.toUtc().toIso8601String(),
+          'sensor_mode': live
+              ? 'live'
+              : recent
+              ? 'optical_pair'
+              : 'paired',
           if (savedOnly) 'saved_only': true,
           'before': [dates[0].text, dates[1].text],
           'after': [dates[2].text, dates[3].text],
@@ -293,6 +452,11 @@ class _AdministratorState extends State<Administrator> {
         pollTimer = Timer(const Duration(seconds: 2), refreshRun);
         return;
       }
+      if (next['state'] == 'waiting' && monitor) {
+        liveRetry = Timer(const Duration(minutes: 30), () {
+          if (mounted && monitor && !picking && runId == id) start(live: true);
+        });
+      }
       if (next['state'] == 'complete' || (next['step'] as int) >= 5) {
         try {
           final output = await request('/admin/assessments/$id/map');
@@ -317,8 +481,9 @@ class _AdministratorState extends State<Administrator> {
   void showOptical(Json previews, List<String> phases) {
     final id = runId;
     if (id == null &&
-        !phases.every((phase) => previews[phase]['path'] is String))
+        !phases.every((phase) => previews[phase]['path'] is String)) {
       return;
+    }
     showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
@@ -442,6 +607,7 @@ class _AdministratorState extends State<Administrator> {
   String? displayDamageClass(Json properties) {
     if (properties['model_damage_class'] == 'unclassified' ||
         properties['damage_class'] == 'unclassified') {
+      if (result?['event_time_utc'] != null) return 'unclassified';
       return treatUnclassifiedAsDamaged ? 'damaged' : 'unclassified';
     }
     return properties['damage_class'] as String?;
@@ -548,7 +714,9 @@ class _AdministratorState extends State<Administrator> {
                     : 'No modelled restriction',
               ),
             if (properties['damage_class'] != null)
-              Text('Damage class: ${displayDamageClass(properties)}'),
+              Text(
+                'Damage class: ${properties['model_damage_class'] ?? properties['damage_class']}',
+              ),
             if (properties['scatter_radius_m'] case final num radius)
               Text('Estimated debris radius • ${radius.round()} m'),
             if (details['severity_score'] != null) ...[
@@ -948,16 +1116,25 @@ class _AdministratorState extends State<Administrator> {
             'Before and after imagery',
             style: TextStyle(fontWeight: FontWeight.bold),
           ),
-          Text(
-            events[eventIndex].$1 == 'Goalpara flood'
-                ? 'Verified Goalpara dates and area. Reset preset restores this setup.'
-                : 'Suggested windows. Imagery still needs to pass coverage and cloud checks.',
+          const Text(
+            'Suggested windows. Imagery still needs to pass coverage and cloud checks.',
           ),
           const SizedBox(height: 8),
           dateField(0, 'Before start'),
           dateField(1, 'Before end'),
           dateField(2, 'After start'),
           dateField(3, 'After end'),
+          CheckboxListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Full-grid fallback for standard runs'),
+            subtitle: const Text(
+              'Fill masked inputs for inference. Exclude those pixels from building counts.',
+            ),
+            value: fullGrid,
+            onChanged: running
+                ? null
+                : (value) => setState(() => fullGrid = value ?? false),
+          ),
           const SizedBox(height: 16),
           FilledButton.icon(
             onPressed: running || picking ? null : () => start(),
@@ -968,6 +1145,62 @@ class _AdministratorState extends State<Administrator> {
             onPressed: running || picking ? null : () => start(savedOnly: true),
             icon: const Icon(Icons.folder_open),
             label: const Text('Open saved result'),
+          ),
+          const Divider(),
+          Text(
+            'Live Disaster Assessment',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          TextField(
+            controller: occurred,
+            enabled: !running,
+            decoration: InputDecoration(
+              labelText: 'Device time (${DateTime.now().timeZoneName})',
+              hintText: 'YYYY-MM-DD HH:mm',
+            ),
+            onChanged: (_) => liveRetry?.cancel(),
+          ),
+          TextField(
+            controller: liveType,
+            enabled: !running,
+            decoration: const InputDecoration(labelText: 'Disaster type'),
+            onChanged: (_) => liveRetry?.cancel(),
+          ),
+          const Text(
+            'Automatic dates for the selected area. Only captures after the event qualify. Optical-only previews are unvalidated.',
+          ),
+          CheckboxListTile(
+            contentPadding: EdgeInsets.zero,
+            value: monitor,
+            title: const Text(
+              'Retry every 30 minutes while waiting with this screen open',
+            ),
+            onChanged: running
+                ? null
+                : (value) => setState(() {
+                    monitor = value ?? false;
+                    liveRetry?.cancel();
+                  }),
+          ),
+          OutlinedButton.icon(
+            onPressed: running || picking ? null : () => start(live: true),
+            icon: const Icon(Icons.satellite_alt),
+            label: const Text('Run live assessment'),
+          ),
+          TextButton(
+            onPressed: running || picking
+                ? null
+                : () => start(savedOnly: true, live: true),
+            child: const Text('Open saved live result'),
+          ),
+          const Text(
+            'Leave the time blank to open the latest saved live result for this area and type.',
+          ),
+          TextButton(
+            onPressed: running || picking
+                ? null
+                : () => start(savedOnly: true, recent: true),
+            child: const Text('Open older optical preview'),
           ),
           if (opticalPreviews case final Json previews when previews.isNotEmpty)
             Wrap(
@@ -995,7 +1228,12 @@ class _AdministratorState extends State<Administrator> {
             if (running) const LinearProgressIndicator(),
             const SizedBox(height: 8),
             Text(
-              stages[(status!['step'] as int).clamp(0, stages.length - 1)],
+              status!['state'] == 'waiting'
+                  ? 'Waiting for verified imagery'
+                  : stages[(status!['step'] as int).clamp(
+                      0,
+                      stages.length - 1,
+                    )],
               style: const TextStyle(fontWeight: FontWeight.bold),
             ),
             Text(
@@ -1006,6 +1244,15 @@ class _AdministratorState extends State<Administrator> {
                     : null,
               ),
             ),
+            if (status!['optical_retry'] == true && runId != null)
+              OutlinedButton(
+                onPressed: running
+                    ? null
+                    : () => start(recent: true, retryId: runId),
+                child: const Text(
+                  'Run optical only for this failed assessment (experimental)',
+                ),
+              ),
             if (status!['state'] == 'failed' && runId != null)
               SelectableText('Run ID $runId'),
           ],
@@ -1019,21 +1266,27 @@ class _AdministratorState extends State<Administrator> {
               'Result layers',
               style: Theme.of(context).textTheme.titleMedium,
             ),
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Show unclassified as damaged'),
-              subtitle: Text(
-                treatUnclassifiedAsDamaged
-                    ? 'Unclassified buildings appear red.'
-                    : 'Unclassified buildings appear gray. Saved scores and totals still use the assessment labels.',
+            if (result!['event_time_utc'] != null)
+              const Text(
+                'Live assessment: grey buildings are unclassified and excluded from damage and road risk calculations.',
+              )
+            else
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Show unclassified as damaged'),
+                subtitle: Text(
+                  result?['assumed_damaged_count'] != null
+                      ? 'Color only. Calculations always count unclassified buildings as damaged.'
+                      : 'Color only. Saved calculations stay unchanged.',
+                ),
+                value: treatUnclassifiedAsDamaged,
+                onChanged: (value) =>
+                    setState(() => treatUnclassifiedAsDamaged = value),
               ),
-              value: treatUnclassifiedAsDamaged,
-              onChanged: (value) =>
-                  setState(() => treatUnclassifiedAsDamaged = value),
-            ),
-            if ((result!['features'] as List).any(
-              (feature) => feature['properties']['kind'] == 'road',
-            ))
+            if (result!['routing_unavailable'] == null &&
+                (result!['features'] as List).any(
+                  (feature) => feature['properties']['kind'] == 'road',
+                ))
               OutlinedButton.icon(
                 onPressed: routeLoading
                     ? null
@@ -1093,6 +1346,12 @@ class _AdministratorState extends State<Administrator> {
   }
 
   Widget resultSummary() {
+    if (result?['experimental'] == true) {
+      return const Text(
+        'UNVALIDATED EXPERIMENTAL PREVIEW - Synthetic SAR. Do not use for severity decisions or triage.',
+        style: TextStyle(color: Colors.deepOrange, fontWeight: FontWeight.bold),
+      );
+    }
     final summary = result?['summary'] as Json?;
     if (summary == null || summary.isEmpty) return const SizedBox.shrink();
     return Column(
@@ -1109,6 +1368,8 @@ class _AdministratorState extends State<Administrator> {
             for (final (label, key) in [
               ('Peak severity', 'peak_severity'),
               ('Damaged buildings', 'damaged_structures_count'),
+              if (result?['event_time_utc'] == null)
+                ('Of which assumed damaged', 'assumed_damaged_count'),
               ('Intact buildings', 'intact_structures_count'),
               ('Restricted roads', 'blocked_road_segments'),
               ('Caution links', 'caution_road_segments'),
@@ -1152,6 +1413,11 @@ class _AdministratorState extends State<Administrator> {
       appBar: AppBar(
         title: const Text('Disaster Assessment Studio'),
         actions: [
+          IconButton(
+            tooltip: 'Latest satellite imagery',
+            onPressed: showLatestImagery,
+            icon: const Icon(Icons.satellite_alt_outlined),
+          ),
           TextButton.icon(
             onPressed: () => setState(() => satellite = !satellite),
             style: TextButton.styleFrom(foregroundColor: Colors.white),

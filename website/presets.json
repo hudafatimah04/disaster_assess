@@ -239,5 +239,40 @@
         "url": "/saved/venezuela/skysat-after.jpg"
       }
     }
+  },
+  {
+    "key": "kashmir",
+    "title": "Kashmir cloudbursts",
+    "label": "Chashoti, Kishtwar, Jammu and Kashmir",
+    "type": "flood",
+    "location": "Chashoti, Kishtwar, Jammu and Kashmir",
+    "bounds": [
+      76.2725,
+      33.3735,
+      76.286,
+      33.385
+    ],
+    "before": [
+      "2025-07-15",
+      "2025-08-13"
+    ],
+    "after": [
+      "2025-08-15",
+      "2025-09-14"
+    ],
+    "run": "fc861fe1d368401d97b256afcfdeb852",
+    "images": [],
+    "reference_previews": {
+      "before": {
+        "date": "2023-04-09",
+        "credit": "NRSC / ISRO - Cartosat-2E",
+        "url": "/saved/kashmir/isro-before.png"
+      },
+      "after": {
+        "date": "2025-08-21",
+        "credit": "NRSC / ISRO - Pleiades / CNES / Airbus",
+        "url": "/saved/kashmir/isro-after.png"
+      }
+    }
   }
 ]
